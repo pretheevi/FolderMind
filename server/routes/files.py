@@ -1,0 +1,142 @@
+import os
+import shutil
+from pathlib import Path
+from typing import Optional
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel
+from fastapi import Depends, APIRouter, File, Form, HTTPException, UploadFile, BackgroundTasks
+
+from database import DB, get_db
+from document.doc_loader import DocLoader
+from document.doc_validator import DocumentValidator
+from file_folder_query import FileFolderHandler
+from rag import index_file_in_background
+
+# ---------- Schemas ----------
+class FolderCreate(BaseModel):
+    name: str
+    parent_id: Optional[UUID] = None  # None means root folder
+
+
+class RenameRequest(BaseModel):
+    name: str
+
+
+class MoveRequest(BaseModel):
+    target_folder_id: Optional[UUID] = None  # None means root
+
+
+# ---------- Helpers ----------
+def require_row(row, kind: str):
+    if not row:
+        raise HTTPException(status_code=404, detail=f"{kind} not found")
+    return row
+
+
+def storage_path(file_id: UUID, filename: str) -> str:
+    return f"storage/{file_id}{os.path.splitext(filename)[1]}"
+
+
+def remove_from_disk(path: str) -> None:
+    Path(path).unlink(missing_ok=True)
+    
+router = APIRouter()
+
+@router.post("/upload")
+def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
+    file_id = uuid4()
+    filename = file.filename or "untitled"
+    file_extension = os.path.splitext(filename)[1]
+    temporary_disk_path = f"temporary/{file_id}{file_extension}"
+    permanent_disk_path = storage_path(file_id, filename)
+    file_persisted = False
+
+    os.makedirs("temporary", exist_ok=True)
+    try:
+        with open(temporary_disk_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        size_bytes = os.path.getsize(temporary_disk_path)
+
+        try:
+            DocumentValidator(temporary_disk_path).validate()
+            sections = DocLoader(temporary_disk_path).load_sections()
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        if not sections:
+            raise HTTPException(
+                status_code=400,
+                detail="No text could be extracted from the uploaded file.",
+            )
+
+        print(f"content: {len(sections)} sections")
+        os.replace(temporary_disk_path, permanent_disk_path)
+        row = FileFolderHandler(db).create_file(
+            file_id,
+            filename,
+            folder_id,
+            permanent_disk_path,
+            file.content_type,
+            size_bytes,
+        )
+
+        db.connection.commit()
+        file_persisted = True
+
+        background_tasks.add_task(
+            index_file_in_background,
+            file_id,
+            filename,
+            sections,
+        )
+        return row
+    finally:
+        remove_from_disk(temporary_disk_path)
+        if not file_persisted:
+            remove_from_disk(permanent_disk_path)
+
+
+
+
+
+@router.patch("/{file_id}/rename")
+def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
+    row = FileFolderHandler(db).rename_file(file_id, body.name)
+    return require_row(row, "File")
+
+
+
+@router.patch("/{file_id}/move")
+def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
+    row = FileFolderHandler(db).move_file(file_id, body.target_folder_id)
+    return require_row(row, "File")
+
+
+# 6. Copy a file (duplicates DB row + disk file + existing vector chunks)
+@router.post("/{file_id}/copy")
+def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
+    handler = FileFolderHandler(db)
+    original = require_row(handler.get_file(file_id), "File")
+
+    new_id = uuid4()
+    file_extension = os.path.splitext(original["disk_path"])[1]
+    new_disk_path = f"storage/{new_id}{file_extension}"
+    if os.path.exists(original["disk_path"]):
+        shutil.copy2(original["disk_path"], new_disk_path)
+
+    new_file = handler.copy_file(
+        new_id,
+        original,
+        body.target_folder_id,
+        new_disk_path,
+    )
+    return new_file
+
+
+# Delete a file
+@router.delete("/{file_id}")
+def delete_file(file_id: UUID, db: DB = Depends(get_db)):
+    deleted = require_row(FileFolderHandler(db).delete_file(file_id), "File")
+    remove_from_disk(deleted["disk_path"])
+    return {"status": "deleted", "id": file_id}

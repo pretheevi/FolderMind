@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  /* Surface Hierarchy */
+  --bg-chat: #0f1117;           /* 70% Right AI Workspace */
+  --bg-sidebar: #161922;        /* 30% Left File Explorer */
+  --bg-elevated: #1e222d;       /* Context Menus, Inputs, Modals */
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(99, 102, 241, 0.16);
+
+  /* Borders */
+  --border-subtle: #262a36;
+  --border-strong: #363c4e;
+
+  /* Text Hierarchy */
+  --text-primary: #f4f4f5;      /* Crisp Off-White */
+  --text-secondary: #a1a1aa;    /* Muted Gray (Metadata, Breadcrumbs) */
+  --text-muted: #71717a;        /* Placeholders, Disabled */
+
+  /* Brand & Action Accents */
+  --accent-primary: #6366f1;    /* Indigo (Send Button, Active Scope) */
+  --accent-hover: #818cf8;
+  --danger: #ef4444;            /* Delete Actions */
+
+  /* Semantic File Type Icons */
+  --icon-folder: #f59e0b;       /* Warm Amber */
+  --icon-code: #38bdf8;         /* Sky Blue */
+  --icon-doc: #fb7185;          /* Soft Coral */
+  --icon-default: #94a3b8;      /* Neutral Slate */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-chat);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden; /* Prevents whole-page scroll; panes scroll independently */
+}
+
+/* Sleek IDE-Style Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}

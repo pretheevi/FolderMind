@@ -1,0 +1,13 @@
+# First priority is Learn Chunking
+
+In this video, the creator explains vector indexing for **RAG** systems and outlines several ways to store and search embeddings quickly (0:00-8:24):
+
+*   **Retrieval-Augmented Generation (RAG):** Gives an LLM up-to-date, relevant context from external data without the cost of retraining the model (0:04-0:34). It helps turn a general assistant into a useful product.
+*   **Vector Databases & Embeddings:** Text chunks (nodes) are converted into numerical lists called embeddings that capture semantic meaning (1:17-1:58). Similar embeddings sit closer together in vector space for semantic search.
+*   **Vector Index & Distance Metrics:** A vector index acts like a sorting data structure to search large embedding sets fast and accurately (2:00-2:52). Metrics such as cosine similarity, dot product, and Euclidean distance measure how close embeddings are.
+*   **Flat Index:** Stores vector embeddings as they are and compares a query against every item (2:59-3:18). It offers high accuracy but becomes slow on large datasets.
+*   **Locality-Sensitive Hashing (LSH):** Groups similar vectors into buckets using hash functions so queries only search relevant buckets (3:19-4:04). This narrows down the search space for faster retrieval.
+*   **Inverted File Index (IVF):** Clusters vectors around centroids rather than hashing into buckets (4:04-4:43). Queries that fall near cluster boundaries may still need to check multiple clusters.
+*   **Inverted File with Product Quantization (IVFPQ):** Splits cluster vectors into smaller sub-vectors and encodes them into bits to speed up comparisons (4:44-5:16). It improves efficiency while still facing multi-cluster boundary checks.
+*   **Hierarchical Navigable Small World (HNSW):** Builds a multi-layered graph connecting nearby nodes and navigates down layers to narrow the search (5:17-6:12). It is widely used for fast, accurate approximate nearest-neighbor retrieval.
+*   **RAG Pipeline Improvements:** Techniques like context-adding prompts, keyword or hybrid search, and methods like multiscale tree graphs (MSTG) can further boost retrieval relevance (6:14-8:18). Tools such as *Chroma*, *Pinecone*, and *LlamaIndex* can support these workflows.
