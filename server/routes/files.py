@@ -42,6 +42,7 @@ def remove_from_disk(path: str) -> None:
     Path(path).unlink(missing_ok=True)
     
 router = APIRouter()
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
@@ -58,6 +59,8 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             shutil.copyfileobj(file.file, buffer)
 
         size_bytes = os.path.getsize(temporary_disk_path)
+        if size_bytes > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="File is larger than 20 MB.")
 
         try:
             DocumentValidator(temporary_disk_path).validate()

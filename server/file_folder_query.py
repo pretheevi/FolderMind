@@ -109,7 +109,12 @@ class FileFolderHandler:
             """,
             (new_file_id, original["id"]),
         )
-        return new_file
+        # a copy has chunks only if the original had finished indexing
+        status = "ready" if original.get("index_status") == "ready" else "failed"
+        return self.db.execute(
+            "UPDATE files SET index_status = %s WHERE id = %s RETURNING *;",
+            (status, new_file_id),
+        ).fetchone()
 
     def get_folder_file_paths(self, folder_id: UUID) -> list[DictRow]:
         return self.db.execute(

@@ -66,7 +66,7 @@ def ask_ollama(prompt: str) -> str:
         "model": CHAT_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
-        "options": {"num_ctx": 8192},
+        "options": {"num_ctx": 16384},
     }
     if CHAT_MODEL.startswith("qwen3"):
         body["think"] = False  # qwen:1.8b has no reasoning step to turn off
@@ -74,10 +74,24 @@ def ask_ollama(prompt: str) -> str:
 
 
 # 3. Background Worker: Embed chunks with Ollama & save to pgvector using get_db()
+def set_status(file_id: UUID, status: str) -> None:
+    with db_session() as cur:
+        cur.execute("UPDATE files SET index_status = %s WHERE id = %s;", (status, file_id))
+
+
 def index_file_in_background(file_id: UUID, filename: str, sections: list[str]):
+    try:
+        index_file(file_id, filename, sections)
+    except Exception:
+        logger.exception("%s: indexing failed", filename)
+        set_status(file_id, "failed")
+
+
+def index_file(file_id: UUID, filename: str, sections: list[str]):
     started = time.perf_counter()
     chunks = document_chunker.chunk_document(sections, filename)
     if not chunks:
+        set_status(file_id, "failed")
         return
 
     logger.info(
@@ -113,6 +127,8 @@ def index_file_in_background(file_id: UUID, filename: str, sections: list[str]):
                 """,
                 (file_id, idx, text_chunk, embedding),
             )
+        # same transaction, so "ready" always means the chunks are saved
+        cur.execute("UPDATE files SET index_status = 'ready' WHERE id = %s;", (file_id,))
     logger.info(
         "%s: saved %d chunks to database | save %.2fs | total %.1fs",
         filename,
@@ -166,45 +182,125 @@ def add_neighbours(cur, hits: list, window: int = 1) -> list:
     return list(found.values())
 
 
-# 4. Scoped RAG Retrieval + LLM Answer
-def ask_question(question: str, folder_id: UUID | None = None) -> dict:
+# 4. Hybrid search: vector (meaning) + full text (exact words)
+SEARCH_SQL = """
+    SELECT dc.file_id, dc.chunk_index, dc.chunk_text, f.display_name
+    FROM document_chunks dc
+    JOIN files f ON dc.file_id = f.id
+    WHERE {match} {scope}
+    ORDER BY {order}
+    LIMIT %(limit)s;
+"""
+FOLDER_SCOPE = """
+    AND f.folder_id IN (
+        WITH RECURSIVE subfolders AS (
+            SELECT id FROM folders WHERE id = %(folder)s
+            UNION ALL
+            SELECT c.id FROM folders c JOIN subfolders s ON c.parent_id = s.id
+        )
+        SELECT id FROM subfolders
+    )
+"""
+# Keyword matches, where rare words (837, carequality) count more than common ones
+KEYWORD_SQL = """
+    WITH terms AS (
+        SELECT lexeme FROM unnest(to_tsvector('english', %(question)s))
+    ),
+    matches AS (
+        SELECT t.lexeme, dc.file_id, dc.chunk_index, dc.chunk_text, f.display_name,
+               count(*) OVER (PARTITION BY t.lexeme) AS found_in
+        FROM terms t
+        JOIN document_chunks dc
+          ON to_tsvector('english', dc.chunk_text) @@ quote_literal(t.lexeme)::tsquery
+        JOIN files f ON dc.file_id = f.id
+        WHERE TRUE {scope}
+    )
+    SELECT file_id, chunk_index, chunk_text, display_name
+    FROM matches, (SELECT count(*) AS total FROM document_chunks) AS everything
+    GROUP BY file_id, chunk_index, chunk_text, display_name, total
+    ORDER BY sum(ln(total::float / found_in)) DESC, chunk_index
+    LIMIT %(limit)s;
+"""
+TOP_K = 8   # best matches by meaning, always kept
+EXTRA = 2   # new matches each additional search may add
+
+
+def merge(best: list, *others: list) -> list:
+    """Keep the best matches, then add a few new ones from each other search."""
+    result = list(best)
+    seen = {(row["file_id"], row["chunk_index"]) for row in result}
+    for ranking in others:
+        new = [r for r in ranking if (r["file_id"], r["chunk_index"]) not in seen][:EXTRA]
+        result += new
+        seen.update((r["file_id"], r["chunk_index"]) for r in new)
+    return result
+
+
+def expand_question(question: str) -> str:
+    """Ask the chat model for technical terms the documents are likely to use."""
+    prompt = (
+        "Documents: software QA test cases for a healthcare application. "
+        "List search keywords for the question below, including the technical "
+        "terms, standard names and transaction codes such documents would use "
+        "for it. Reply with one line of keywords only.\n\n"
+        f"Question: {question}"
+    )
+    try:
+        terms = " ".join(generate_answer(prompt).split())[:300]
+    except Exception:
+        logger.exception("question expansion failed, searching without it")
+        return ""
+    logger.info("extra search terms: %s", terms)
+    return terms
+
+
+def retrieve(question: str, folder_id: UUID | None = None,
+             hybrid: bool = True, expand: bool = True) -> tuple:
+    """Return (best matches, matches plus their neighbouring chunks)."""
+    terms = expand_question(question) if expand else ""
     query_vector = embed_texts([question], "search_query: ")[0]
+    expanded_vector = (
+        embed_texts([f"{question} {terms}"], "search_query: ")[0] if terms else None
+    )
 
     with db_session() as cur:
         # Override folder_id if the user pasted a path like /Work/Projects in their question
-        pasted_folder_id = resolve_path_to_folder_id(question, cur)
-        active_folder_id = pasted_folder_id or folder_id
+        folder = resolve_path_to_folder_id(question, cur) or folder_id
+        scope = FOLDER_SCOPE if folder else ""
+        params = {
+            "folder": folder,
+            "vector": query_vector,
+            "question": terms or question,
+            "limit": TOP_K,
+        }
 
-        if active_folder_id:
-            rows = cur.execute(
-                """
-                WITH RECURSIVE subfolders AS (
-                    SELECT id FROM folders WHERE id = %s
-                    UNION ALL
-                    SELECT f.id FROM folders f INNER JOIN subfolders s ON f.parent_id = s.id
-                )
-                SELECT dc.file_id, dc.chunk_index, dc.chunk_text, f.display_name
-                FROM document_chunks dc
-                JOIN files f ON dc.file_id = f.id
-                WHERE f.folder_id IN (SELECT id FROM subfolders)
-                ORDER BY dc.embedding <=> %s::vector
-                LIMIT 5;
-                """,
-                (active_folder_id, query_vector),
-            ).fetchall()
-        else:
-            rows = cur.execute(
-                """
-                SELECT dc.file_id, dc.chunk_index, dc.chunk_text, f.display_name
-                FROM document_chunks dc
-                JOIN files f ON dc.file_id = f.id
-                ORDER BY dc.embedding <=> %s::vector
-                LIMIT 5;
-                """,
-                (query_vector,),
-            ).fetchall()
+        by_meaning = cur.execute(
+            SEARCH_SQL.format(
+                match="TRUE", scope=scope,
+                order="dc.embedding <=> %(vector)s::vector",
+            ),
+            params,
+        ).fetchall()
 
-        rows = add_neighbours(cur, rows)
+        others = []
+        if expanded_vector:
+            others.append(cur.execute(
+                SEARCH_SQL.format(
+                    match="TRUE", scope=scope,
+                    order="dc.embedding <=> %(vector)s::vector",
+                ),
+                {**params, "vector": expanded_vector},
+            ).fetchall())
+        if hybrid:
+            params["limit"] = TOP_K + 2 * EXTRA
+            others.append(cur.execute(KEYWORD_SQL.format(scope=scope), params).fetchall())
+
+        hits = merge(by_meaning, *others)
+        return hits, add_neighbours(cur, hits)
+
+
+def ask_question(question: str, folder_id: UUID | None = None) -> dict:
+    _, rows = retrieve(question, folder_id)
 
     if not rows:
         return {"answer": "No indexed documents found in this scope.", "sources": []}
@@ -213,7 +309,11 @@ def ask_question(question: str, folder_id: UUID | None = None) -> dict:
     sources = list(dict.fromkeys(r["display_name"] for r in rows))
 
     prompt = f"""You are a helpful AI assistant for FolderMind. Answer the user's question using the document snippets provided below.
-If the user asks what files or information exist here, summarize the snippets below. you can talk out of this foldermind context if user use this code word: "abc123"
+Answer only from the context. If the answer is not there, say "Not found in the documents".
+When the answer is a procedure, include every precondition and step in order, including setup such as values to reset first. Copy database names, table names, field values, URLs, request methods, authentication and date formats exactly. Include the expected result. Do not shorten or merge steps.
+Number preconditions and steps as one continuous list, and indent notes or code under the step they belong to.
+If a tester comment in the context adds a condition, list it separately and say it comes from a comment.
+If the user asks what files or information exist here, summarize the snippets below.
 
 Context:
 {context}

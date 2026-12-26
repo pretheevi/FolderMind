@@ -39,9 +39,19 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     headers: isJson ? { 'Content-Type': 'application/json' } : undefined,
     body: isJson ? JSON.stringify(body) : body,
   });
-  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status})`);
+  if (!res.ok) {
+    const detail = await res.json().then((data) => data.detail).catch(() => null);
+    const reason = typeof detail === 'string' ? `: ${detail}` : '';
+    throw new Error(`${method} ${path} failed (${res.status})${reason}`);
+  }
   return res.status === 204 ? null : res.json();
 }
+
+const STATUS_STYLE = {
+  indexing: { color: 'var(--icon-folder)', label: 'indexing…' },
+  ready: { color: '#22c55e', label: 'ready' },
+  failed: { color: 'var(--danger)', label: 'failed' },
+};
 
 const nameOf = (item) => item.name ?? item.display_name;
 
@@ -126,6 +136,24 @@ useEffect(() => {
 
   return () => controller.abort();
 }, [folderId, version]);
+
+  // While any file is indexing, refresh the list quietly (no "Loading..." flash)
+  const indexing = items.files.some((f) => f.index_status === 'indexing');
+  useEffect(() => {
+    if (!indexing) return undefined;
+    let stale = false;
+    const timer = setInterval(() => {
+      api(folderId ? `/items?folder_id=${folderId}` : '/items')
+        .then(({ folders = [], files = [] }) => {
+          if (!stale) setItems({ folders, files });
+        })
+        .catch(console.error);
+    }, 3000);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [indexing, folderId]);
 
   useEffect(() => {
     const close = () => setMenu(null);
@@ -298,6 +326,14 @@ useEffect(() => {
           <FileIcon name={item.display_name} />
         )}
         <span className="flex-1 truncate">{nameOf(item)}</span>
+        {type === 'file' && STATUS_STYLE[item.index_status] && (
+          <span
+            className={`text-[11px] shrink-0 ${item.index_status === 'indexing' ? 'animate-pulse' : ''}`}
+            style={{ color: STATUS_STYLE[item.index_status].color }}
+          >
+            {STATUS_STYLE[item.index_status].label}
+          </span>
+        )}
         {type === 'file' && item.size_bytes > 0 && (
           <span className="text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
             {Math.ceil(item.size_bytes / 1024)} KB

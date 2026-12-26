@@ -1,17 +1,25 @@
 import os
+from contextlib import asynccontextmanager
 from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import DB, get_db
 from file_folder_query import FileFolderHandler
+from migrate import migrate
 from routes import chats, files, folders
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    migrate()
+    yield
+
 
 class InitializeServerAndDatabase:
     def __init__(self):
         os.makedirs("storage", exist_ok=True)
         os.makedirs("temporary", exist_ok=True)
-        self.app = FastAPI(title="FolderMind API", version="1.0.0")
+        self.app = FastAPI(title="FolderMind API", version="1.0.0", lifespan=lifespan)
         self.api = APIRouter(prefix="/api")
 
     def register_middleware(self):

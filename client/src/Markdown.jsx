@@ -22,25 +22,40 @@ function inline(text) {
   });
 }
 
-// Turns consecutive list lines into nested lists, based on indentation.
-function renderList(items, key) {
-  const { indent, ordered } = items[0];
-  const rows = [];
-  for (const item of items) {
-    if (item.indent > indent && rows.length) rows.at(-1).children.push(item);
-    else rows.push({ ...item, children: [] });
+// A list runs until a line that is neither an item nor indented under one, so
+// notes and code blocks between steps don't restart the numbering.
+function readList(lines, start) {
+  const [, space, marker] = lines[start].match(ITEM);
+  const indent = space.length;
+  const ordered = /\d/.test(marker);
+  const items = [];
+  let i = start;
+
+  while (i < lines.length) {
+    const match = lines[i].match(ITEM);
+    if (match && match[1].length <= indent) {
+      if (match[1].length < indent || /\d/.test(match[2]) !== ordered) break;
+      items.push({ text: match[3], body: [] });
+    } else if (!lines[i].trim()) {
+      // A blank line stays in the list only if the list carries on after it.
+      const next = lines.slice(i + 1).find((l) => l.trim());
+      if (!next || !(next.search(/\S/) > indent || ITEM.test(next))) break;
+      items.at(-1).body.push('');
+    } else if (lines[i].search(/\S/) > indent) {
+      items.at(-1).body.push(lines[i]);
+    } else {
+      break;
+    }
+    i++;
   }
-  const Tag = ordered ? 'ol' : 'ul';
-  return (
-    <Tag key={key} className={`pl-5 space-y-1 ${ordered ? 'list-decimal' : 'list-disc'}`}>
-      {rows.map((row, i) => (
-        <li key={i}>
-          {inline(row.text)}
-          {row.children.length > 0 && <div className="mt-1">{renderList(row.children, 0)}</div>}
-        </li>
-      ))}
-    </Tag>
-  );
+
+  return { items, ordered, first: ordered ? parseInt(marker, 10) : undefined, end: i };
+}
+
+function dedent(body) {
+  const indents = body.filter((l) => l.trim()).map((l) => l.search(/\S/));
+  const cut = indents.length ? Math.min(...indents) : 0;
+  return body.map((l) => l.slice(cut)).join('\n');
 }
 
 export default function Markdown({ text = '' }) {
@@ -67,12 +82,23 @@ export default function Markdown({ text = '' }) {
       blocks.push(<h3 key={key} className="font-semibold text-base">{inline(line.match(HEADING)[1])}</h3>);
       i++;
     } else if (ITEM.test(line)) {
-      const items = [];
-      for (; i < lines.length && ITEM.test(lines[i]); i++) {
-        const [, space, marker, content] = lines[i].match(ITEM);
-        items.push({ indent: space.length, ordered: /\d/.test(marker), text: content });
-      }
-      blocks.push(renderList(items, key));
+      const { items, ordered, first, end } = readList(lines, i);
+      const Tag = ordered ? 'ol' : 'ul';
+      blocks.push(
+        <Tag key={key} start={first} className={`pl-5 space-y-1 ${ordered ? 'list-decimal' : 'list-disc'}`}>
+          {items.map((item, n) => (
+            <li key={n}>
+              {inline(item.text)}
+              {item.body.length > 0 && (
+                <div className="mt-1">
+                  <Markdown text={dedent(item.body)} />
+                </div>
+              )}
+            </li>
+          ))}
+        </Tag>,
+      );
+      i = end;
     } else {
       const paragraph = [line];
       for (
