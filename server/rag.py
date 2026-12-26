@@ -16,7 +16,6 @@ db_session = contextmanager(get_db)
 EMBEDDING_BATCH_SIZE = 32
 EMBEDDING_MODEL = "nomic-embed-text"  # 768 numbers, matches vector(768)
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
-CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.5-flash-lite")
 document_chunker = DocumentChunker()
 logger = logging.getLogger("uvicorn.error")  # shows in the server terminal
 
@@ -40,37 +39,6 @@ def embed_texts(texts: list[str], prefix: str) -> list[list[float]]:
             f"Expected {len(texts)} embeddings; received {len(embeddings)}."
         )
     return embeddings
-
-
-def ask_gemini(prompt: str) -> str:
-    from google import genai
-
-    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    response = client.models.generate_content(model=CHAT_MODEL, contents=prompt)
-    return (response.text or "").strip()
-
-
-def generate_answer(prompt: str) -> str:
-    """Gemini for "gemini-..." model names, local Ollama for anything else."""
-    started = time.perf_counter()
-    if CHAT_MODEL.startswith("gemini"):
-        answer = ask_gemini(prompt)
-    else:
-        answer = ask_ollama(prompt)
-    logger.info("answer from %s took %.2fs", CHAT_MODEL, time.perf_counter() - started)
-    return answer
-
-
-def ask_ollama(prompt: str) -> str:
-    body = {
-        "model": CHAT_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
-        "stream": False,
-        "options": {"num_ctx": 16384},
-    }
-    if CHAT_MODEL.startswith("qwen3"):
-        body["think"] = False  # qwen:1.8b has no reasoning step to turn off
-    return call_ollama("/api/chat", body)["message"]["content"].strip()
 
 
 # 3. Background Worker: Embed chunks with Ollama & save to pgvector using get_db()
@@ -162,6 +130,21 @@ def resolve_path_to_folder_id(question: str, cur) -> UUID | None:
 
     return parent_id
 
+def find_folder(path: str) -> UUID | None:
+    """The folder at an exact path such as "/Work/Test cases", or None."""
+    folder_id = None
+    with db_session() as cur:
+        for name in (part for part in path.strip().split("/") if part):
+            row = cur.execute(
+                "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s;",
+                (name, folder_id),
+            ).fetchone()
+            if not row:
+                return None
+            folder_id = row["id"]
+    return folder_id
+
+
 def add_neighbours(cur, hits: list, window: int = 1) -> list:
     """Also fetch the chunks just before and after each match, best match first."""
     found = {}
@@ -236,32 +219,10 @@ def merge(best: list, *others: list) -> list:
     return result
 
 
-def expand_question(question: str) -> str:
-    """Ask the chat model for technical terms the documents are likely to use."""
-    prompt = (
-        "Documents: software QA test cases for a healthcare application. "
-        "List search keywords for the question below, including the technical "
-        "terms, standard names and transaction codes such documents would use "
-        "for it. Reply with one line of keywords only.\n\n"
-        f"Question: {question}"
-    )
-    try:
-        terms = " ".join(generate_answer(prompt).split())[:300]
-    except Exception:
-        logger.exception("question expansion failed, searching without it")
-        return ""
-    logger.info("extra search terms: %s", terms)
-    return terms
-
-
 def retrieve(question: str, folder_id: UUID | None = None,
-             hybrid: bool = True, expand: bool = True) -> tuple:
+             hybrid: bool = True) -> tuple:
     """Return (best matches, matches plus their neighbouring chunks)."""
-    terms = expand_question(question) if expand else ""
     query_vector = embed_texts([question], "search_query: ")[0]
-    expanded_vector = (
-        embed_texts([f"{question} {terms}"], "search_query: ")[0] if terms else None
-    )
 
     with db_session() as cur:
         # Override folder_id if the user pasted a path like /Work/Projects in their question
@@ -270,7 +231,7 @@ def retrieve(question: str, folder_id: UUID | None = None,
         params = {
             "folder": folder,
             "vector": query_vector,
-            "question": terms or question,
+            "question": question,
             "limit": TOP_K,
         }
 
@@ -283,42 +244,9 @@ def retrieve(question: str, folder_id: UUID | None = None,
         ).fetchall()
 
         others = []
-        if expanded_vector:
-            others.append(cur.execute(
-                SEARCH_SQL.format(
-                    match="TRUE", scope=scope,
-                    order="dc.embedding <=> %(vector)s::vector",
-                ),
-                {**params, "vector": expanded_vector},
-            ).fetchall())
         if hybrid:
             params["limit"] = TOP_K + 2 * EXTRA
             others.append(cur.execute(KEYWORD_SQL.format(scope=scope), params).fetchall())
 
         hits = merge(by_meaning, *others)
         return hits, add_neighbours(cur, hits)
-
-
-def ask_question(question: str, folder_id: UUID | None = None) -> dict:
-    _, rows = retrieve(question, folder_id)
-
-    if not rows:
-        return {"answer": "No indexed documents found in this scope.", "sources": []}
-
-    context = "\n\n---\n\n".join(r["chunk_text"] for r in rows)
-    sources = list(dict.fromkeys(r["display_name"] for r in rows))
-
-    prompt = f"""You are a helpful AI assistant for FolderMind. Answer the user's question using the document snippets provided below.
-Answer only from the context. If the answer is not there, say "Not found in the documents".
-When the answer is a procedure, include every precondition and step in order, including setup such as values to reset first. Copy database names, table names, field values, URLs, request methods, authentication and date formats exactly. Include the expected result. Do not shorten or merge steps.
-Number preconditions and steps as one continuous list, and indent notes or code under the step they belong to.
-If a tester comment in the context adds a condition, list it separately and say it comes from a comment.
-If the user asks what files or information exist here, summarize the snippets below.
-
-Context:
-{context}
-
-Question: {question}"""
-
-
-    return {"answer": generate_answer(prompt), "sources": sources}

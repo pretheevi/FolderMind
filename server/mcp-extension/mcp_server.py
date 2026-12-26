@@ -1,0 +1,45 @@
+import json
+
+from mcp.server.fastmcp import FastMCP
+from rag import find_folder, retrieve
+from redact import redact
+from row_count import count_rows
+
+mcp = FastMCP("foldermind")
+LISTED_ROWS = 100
+
+
+def folder_id_for(folder_path: str):
+    """None means every folder. A wrong path is an error, never a wider search."""
+    if not folder_path.strip(" /"):
+        return None
+    folder_id = find_folder(folder_path)
+    if folder_id is None:
+        raise ValueError(f"No folder at {folder_path!r}. Use a path such as /Work/Projects.")
+    return folder_id
+
+
+@mcp.tool()
+def search_documents(question: str, folder_path: str = "") -> str:
+    """Search the FolderMind documents and return the matching text.
+    folder_path (such as /Work/Projects) limits it to that folder and its subfolders."""
+    _, rows = retrieve(question, folder_id_for(folder_path))
+    return "\n\n---\n\n".join(redact(r["chunk_text"]) for r in rows) or "No matches."
+
+
+@mcp.tool()
+def count_test_cases(keywords: list[str], folder_path: str = "", full: bool = False,
+                     fields: list[str] | None = None) -> str:
+    """Count and list spreadsheet rows (test cases) containing ALL the keywords.
+    Use this, not search_documents, for "how many" and "list all" questions.
+    An empty list counts every row. The total is exact; at most 100 rows are listed,
+    or 10 when full=True, which returns each row's whole text (all test steps).
+    folder_path (such as /Work/Projects) limits it to that folder and its subfolders.
+    fields (such as ["TC ID", "Title"]) returns only those labelled parts of each row."""
+    result = count_rows(keywords, folder_id_for(folder_path), full, fields)
+    result["rows"] = result["rows"][:10 if full else LISTED_ROWS]  # keep the reply readable
+    return json.dumps(result, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    mcp.run()  # talks to the desktop app over stdin/stdout

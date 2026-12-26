@@ -1,62 +1,76 @@
 @import "tailwindcss";
 
+/* 60-30-10: cool neutrals for surfaces, slate for text, teal as the one accent.
+   Folders are amber, the warm complement of the teal, so they stand out first. */
 :root {
-  /* Surface Hierarchy */
-  --bg-chat: #0f1117;           /* 70% Right AI Workspace */
-  --bg-sidebar: #161922;        /* 30% Left File Explorer */
-  --bg-elevated: #1e222d;       /* Context Menus, Inputs, Modals */
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-active: rgba(99, 102, 241, 0.16);
+  color-scheme: light dark;
 
-  /* Borders */
-  --border-subtle: #262a36;
-  --border-strong: #363c4e;
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --surface-2: #f6f8fa;
+  --hover: #eef6f6;
+  --selected: #d8f0ed;
+  --border: #dde3ea;
+  --text: #17212f;
+  --text-2: #526073;
+  --text-3: #7b8798;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --on-accent: #ffffff;
+  --danger: #c02a42;
 
-  /* Text Hierarchy */
-  --text-primary: #f4f4f5;      /* Crisp Off-White */
-  --text-secondary: #a1a1aa;    /* Muted Gray (Metadata, Breadcrumbs) */
-  --text-muted: #71717a;        /* Placeholders, Disabled */
-
-  /* Brand & Action Accents */
-  --accent-primary: #6366f1;    /* Indigo (Send Button, Active Scope) */
-  --accent-hover: #818cf8;
-  --danger: #ef4444;            /* Delete Actions */
-
-  /* Semantic File Type Icons */
-  --icon-folder: #f59e0b;       /* Warm Amber */
-  --icon-code: #38bdf8;         /* Sky Blue */
-  --icon-doc: #fb7185;          /* Soft Coral */
-  --icon-default: #94a3b8;      /* Neutral Slate */
+  --folder: #d98a0b;
+  --kind-pdf: #d1435b;
+  --kind-sheet: #2f8f4e;
+  --kind-doc: #2f6fd0;
+  --kind-code: #7c56c9;
+  --kind-other: #6b7789;
 }
 
-* {
-  box-sizing: border-box;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1017;
+    --surface: #121a24;
+    --surface-2: #17212d;
+    --hover: #1a2734;
+    --selected: #153a3c;
+    --border: #243140;
+    --text: #e6edf3;
+    --text-2: #a3b1c2;
+    --text-3: #748396;
+    --accent: #2dd4bf;
+    --accent-hover: #5eead4;
+    --on-accent: #06231f;
+    --danger: #fb7185;
+
+    --folder: #f5b544;
+    --kind-pdf: #f4808f;
+    --kind-sheet: #6fcf8b;
+    --kind-doc: #76a9fa;
+    --kind-code: #b79cf5;
+    --kind-other: #93a1b5;
+  }
 }
 
 body {
   margin: 0;
-  background-color: var(--bg-chat);
-  color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow: hidden; /* Prevents whole-page scroll; panes scroll independently */
 }
 
-/* Sleek IDE-Style Scrollbars */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-subtle);
+  background: var(--border);
   border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
 }

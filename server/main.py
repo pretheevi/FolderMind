@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from database import DB, get_db
 from file_folder_query import FileFolderHandler
 from migrate import migrate
-from routes import chats, files, folders
+from routes import files, folders, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -44,10 +44,8 @@ class InitializeServerAndDatabase:
         # 3. Folder routes
         self.api.include_router(prefix="/folders", router=folders.router)
 
-        # 4. Chat routes
-        chat_routes = chats.Chats()
-        chat_routes.register_routes()
-        self.api.include_router(chat_routes.router)
+        # 4. Search, used by AI assistants
+        self.api.include_router(search.router)
 
         self.app.include_router(self.api)
 

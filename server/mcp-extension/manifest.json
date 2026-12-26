@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.3",
+  "name": "foldermind",
+  "version": "0.1.0",
+  "description": "Search FolderMind documents",
+  "author": { "name": "Pretheevi" },
+  "server": {
+    "type": "python",
+    "entry_point": "mcp_server.py",
+    "mcp_config": {
+      "command": "D:/pretheeviraj/FolderMind/server/venv/Scripts/python.exe",
+      "args": ["D:/pretheeviraj/FolderMind/server/mcp_server.py"]
+    }
+  }
+}

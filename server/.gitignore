@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+__pycache__/
+node_modules/
+dist/
+server/storage/
+server/temporary/
+server/uploads/
+server/chunk_report.txt
+*.log
+
+# uploaded documents must never be committed
+storage/
+temporary/

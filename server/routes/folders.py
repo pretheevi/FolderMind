@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
@@ -29,10 +28,6 @@ def require_row(row, kind: str):
     if not row:
         raise HTTPException(status_code=404, detail=f"{kind} not found")
     return row
-
-
-def storage_path(file_id: UUID, filename: str) -> str:
-    return f"storage/{file_id}{os.path.splitext(filename)[1]}"
 
 
 def remove_from_disk(path: str) -> None:

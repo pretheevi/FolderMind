@@ -46,6 +46,67 @@ class _HTMLSections(HTMLParser):
             self.sections[-1] += re.sub(r"\s+", " ", data)
 
 
+def _is_postman(data) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("item"), list)
+        and "postman" in str(data.get("info", {}).get("schema", "")).lower()
+    )
+
+
+def _postman_sections(data: dict) -> list[str]:
+    """One section per request, plus a list of what each folder contains.
+
+    Headers, auth, variables and form values are left out: they can hold secrets.
+    """
+    sections = []
+
+    def walk(items: list, path: list[str]) -> None:
+        listing = []
+        for item in items:
+            name = str(item.get("name", "")).strip()
+            if "item" in item:
+                listing.append(f"- {name} ({len(item['item'])} entries)")
+                walk(item["item"], path + [name])
+                continue
+            listing.append(f"- {name}")
+
+            request = item.get("request") or {}
+            if isinstance(request, str):
+                request = {"url": request}
+            url = request.get("url", "")
+            if isinstance(url, dict):
+                url = url.get("raw", "")
+            lines = [f"## Postman: {' > '.join(path + [name])}",
+                     f"{request.get('method', 'GET')} {url}"]
+
+            description = request.get("description") or item.get("description") or ""
+            if isinstance(description, dict):
+                description = description.get("content", "")
+            if description:
+                lines.append(str(description))
+
+            body = request.get("body") or {}
+            if body.get("raw"):
+                lines.append(f"Body:\n{body['raw']}")
+            for mode in ("urlencoded", "formdata"):
+                if body.get(mode):
+                    fields = ", ".join(str(f.get("key", "")) for f in body[mode])
+                    lines.append(f"Form fields: {fields}")
+
+            for event in item.get("event", []):
+                code = event.get("script", {}).get("exec", [])
+                code = code if isinstance(code, str) else "\n".join(code)
+                if event.get("listen") == "test" and code.strip():
+                    lines.append(f"Test script:\n{code}")
+            sections.append("\n".join(lines))
+
+        sections.append("\n".join([f"## Postman: {' > '.join(path)} (contents)", *listing]))
+
+    walk(data["item"], [str(data["info"].get("name", "Collection"))])
+    return sections
+
+
 class DocLoader:
     def __init__(self, file_path: str):
         self.file_path = file_path
@@ -144,6 +205,8 @@ class DocLoader:
         except UnicodeDecodeError as error:
             raise ValueError("JSON file must use UTF-8 encoding.") from error
 
+        if _is_postman(data):
+            return _postman_sections(data)
         if isinstance(data, dict):
             data = [{key: value} for key, value in data.items()]
         elif not isinstance(data, list):

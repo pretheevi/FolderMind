@@ -14,11 +14,6 @@ from file_folder_query import FileFolderHandler
 from rag import index_file_in_background
 
 # ---------- Schemas ----------
-class FolderCreate(BaseModel):
-    name: str
-    parent_id: Optional[UUID] = None  # None means root folder
-
-
 class RenameRequest(BaseModel):
     name: str
 
@@ -47,7 +42,8 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
     file_id = uuid4()
-    filename = file.filename or "untitled"
+    # keep only the last part, in case a client sends "Folder/Sub/file.txt"
+    filename = os.path.basename((file.filename or "").replace("\\", "/")) or "untitled"
     file_extension = os.path.splitext(filename)[1]
     temporary_disk_path = f"temporary/{file_id}{file_extension}"
     permanent_disk_path = storage_path(file_id, filename)

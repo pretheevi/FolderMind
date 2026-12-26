@@ -49,7 +49,7 @@ class DocumentChunker:
 
     def _split_section(self, section: str) -> list[str]:
         """Split one section, repeating its heading on every chunk."""
-        size = self.row_size if section.startswith("## Sheet: ") else self.size
+        size = self.row_size if section.startswith(("## Sheet: ", "## Postman: ")) else self.size
         if len(section) <= size:
             return [section]
         lines = section.split("\n")

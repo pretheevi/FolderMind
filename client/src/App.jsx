@@ -1,35 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
-import Markdown from './Markdown';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Folder,
-  FileText,
-  FileCode,
-  File,
+  ArrowUp,
   ChevronRight,
-  Home,
-  FolderPlus,
-  Upload,
-  Copy,
-  Scissors,
   ClipboardPaste,
-  Edit3,
-  Trash2,
-  Send,
-  Sparkles,
-  X,
-  Globe,
-  MessageSquare,
-  Plus,
+  Copy,
+  Ellipsis,
+  File,
+  FileCode,
+  FileSpreadsheet,
+  FileText,
+  Folder,
+  FolderPlus,
+  FolderUp,
   Link2,
-  Loader2,
+  Pencil,
+  Scissors,
+  Search,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 
 const API_URL = 'http://127.0.0.1:8000/api';
-const WELCOME = {
-  role: 'assistant',
-  content:
-    'Select a folder or upload files on the left, then ask me anything about your documents!',
-};
 
 async function api(path, { method = 'GET', body, signal } = {}) {
   const isJson = body && !(body instanceof FormData);
@@ -47,42 +38,82 @@ async function api(path, { method = 'GET', body, signal } = {}) {
   return res.status === 204 ? null : res.json();
 }
 
-const STATUS_STYLE = {
-  indexing: { color: 'var(--icon-folder)', label: 'indexing…' },
-  ready: { color: '#22c55e', label: 'ready' },
-  failed: { color: 'var(--danger)', label: 'failed' },
-};
-
+const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}` : '/items');
 const nameOf = (item) => item.name ?? item.display_name;
 
-function FileIcon({ name = '' }) {
+const KINDS = [
+  { ext: ['pdf'], icon: FileText, color: 'var(--kind-pdf)' },
+  { ext: ['xlsx', 'csv'], icon: FileSpreadsheet, color: 'var(--kind-sheet)' },
+  { ext: ['docx', 'txt', 'md'], icon: FileText, color: 'var(--kind-doc)' },
+  { ext: ['html', 'json', 'xml'], icon: FileCode, color: 'var(--kind-code)' },
+];
+
+function FileIcon({ name }) {
   const ext = name.split('.').pop().toLowerCase();
-  const [Icon, color] = ['py', 'js', 'jsx', 'ts', 'tsx', 'json', 'html', 'css'].includes(ext)
-    ? [FileCode, 'code']
-    : ['pdf', 'txt', 'md', 'docx'].includes(ext)
-      ? [FileText, 'doc']
-      : [File, 'default'];
-  return <Icon size={16} className="shrink-0" style={{ color: `var(--icon-${color})` }} />;
+  const kind = KINDS.find((k) => k.ext.includes(ext));
+  const Icon = kind?.icon ?? File;
+  return <Icon size={16} className="shrink-0" style={{ color: kind?.color ?? 'var(--kind-other)' }} />;
 }
 
-function IconButton({ icon: Icon, title, onClick }) {
+const STATUS = {
+  indexing: { color: 'var(--folder)', label: 'Indexing' },
+  ready: { color: 'var(--accent)', label: 'Ready' },
+  failed: { color: 'var(--danger)', label: 'Failed' },
+};
+
+function Status({ value }) {
+  const status = STATUS[value];
+  if (!status) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-2)]">
+      <span
+        className={`size-1.5 rounded-full ${value === 'indexing' ? 'animate-pulse' : ''}`}
+        style={{ background: status.color }}
+      />
+      {status.label}
+    </span>
+  );
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const formatDate = (value) =>
+  value
+    ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: '2-digit' })
+    : '';
+
+const COLUMNS =
+  'grid items-center gap-2 grid-cols-[minmax(0,1fr)_76px_64px_28px] md:grid-cols-[minmax(0,1fr)_96px_80px_96px_28px]';
+
+function ToolButton({ icon: Icon, label, primary, ...props }) {
   return (
     <button
-      onClick={onClick}
-      title={title}
-      className="p-2 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
+      type="button"
+      title={label}
+      aria-label={label}
+      className={`h-8 px-2.5 inline-flex items-center gap-1.5 rounded-md text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+        primary
+          ? 'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]'
+          : 'text-[var(--text-2)] enabled:hover:bg-[var(--hover)] enabled:hover:text-[var(--text)]'
+      }`}
+      {...props}
     >
-      <Icon size={17} />
+      <Icon size={15} />
+      <span className="hidden sm:inline">{label}</span>
     </button>
   );
 }
 
-function MenuButton({ icon: Icon, children, color, onClick }) {
+function MenuButton({ icon: Icon, children, danger, onClick }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      style={{ color }}
-      className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+      className={`w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[var(--hover)] cursor-pointer ${danger ? 'text-[var(--danger)]' : ''}`}
     >
       <Icon size={14} /> <span className="truncate">{children}</span>
     </button>
@@ -91,61 +122,43 @@ function MenuButton({ icon: Icon, children, color, onClick }) {
 
 export default function App() {
   const [path, setPath] = useState([]); // breadcrumb trail, empty = root
-  const [items, setItems] = useState({ folders: [], files: [] });
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState({ url: null, folders: [], files: [], error: '' });
   const [version, setVersion] = useState(0); // bump to reload
   const [menu, setMenu] = useState(null); // { x, y, type, item }
   const [clipboard, setClipboard] = useState(null); // { action, type, item }
-  const [scoped, setScoped] = useState(true);
-  const [prompt, setPrompt] = useState('');
-  const [messages, setMessages] = useState([WELCOME]);
-  const [chats, setChats] = useState([]);
-  const [chatId, setChatId] = useState(null);
-  const [sending, setSending] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [query, setQuery] = useState('');
+  const [progress, setProgress] = useState('');
   const fileInput = useRef(null);
   const folderInput = useRef(null);
-  const messagesEnd = useRef(null);
-  const session = useRef(0); // changes on chat switch, so late replies are ignored
 
-  const folder = path.at(-1) ?? null;
-  const folderId = folder?.id ?? null;
-  const scope = scoped && folder ? folder : null;
-  const isEmpty = !items.folders.length && !items.files.length;
+  const folderId = path.at(-1)?.id ?? null;
+  const url = itemsPath(folderId);
+  const loading = data.url !== url;
+  const matches = (item) => nameOf(item).toLowerCase().includes(query.trim().toLowerCase());
+  const folders = loading ? [] : data.folders.filter(matches);
+  const files = loading ? [] : data.files.filter(matches);
+  const totalSize = files.reduce((sum, f) => sum + (f.size_bytes || 0), 0);
 
-useEffect(() => {
-  const controller = new AbortController();
-  const url = folderId ? `/items?folder_id=${folderId}` : '/items';
-  console.log('[items] requesting', API_URL + url);
-  setLoading(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    api(url, { signal: controller.signal })
+      .then(({ folders = [], files = [] }) => setData({ url, folders, files, error: '' }))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setData({ url, folders: [], files: [], error: err.message });
+      });
+    return () => controller.abort();
+  }, [url, version]);
 
-  api(url, { signal: controller.signal })
-    .then((data) => {
-      console.log('[items] response', data);
-      const { folders = [], files = [] } = data;
-      setItems({ folders, files });
-      setLoading(false);
-    })
-    .catch((err) => {
-      if (err.name === 'AbortError') {
-        console.log('[items] aborted', url);
-        return;
-      }
-      console.error('[items] failed', url, err);
-      setLoading(false);
-    });
-
-  return () => controller.abort();
-}, [folderId, version]);
-
-  // While any file is indexing, refresh the list quietly (no "Loading..." flash)
-  const indexing = items.files.some((f) => f.index_status === 'indexing');
+  // While any file is indexing, refresh the list quietly
+  const indexing = !loading && data.files.some((f) => f.index_status === 'indexing');
   useEffect(() => {
     if (!indexing) return undefined;
     let stale = false;
     const timer = setInterval(() => {
-      api(folderId ? `/items?folder_id=${folderId}` : '/items')
+      api(url)
         .then(({ folders = [], files = [] }) => {
-          if (!stale) setItems({ folders, files });
+          if (!stale) setData({ url, folders, files, error: '' });
         })
         .catch(console.error);
     }, 3000);
@@ -153,27 +166,23 @@ useEffect(() => {
       stale = true;
       clearInterval(timer);
     };
-  }, [indexing, folderId]);
+  }, [indexing, url]);
 
   useEffect(() => {
     const close = () => setMenu(null);
+    const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
-
-  const loadChats = () => api('/chats').then(setChats).catch(console.error);
-
-  useEffect(() => {
-    loadChats();
-  }, []);
-
-  useEffect(() => {
-    messagesEnd.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sending]);
 
   const goTo = (nextPath) => {
     setPath(nextPath);
-    setScoped(true);
+    setQuery('');
+    setSelected(null);
   };
 
   // Runs a change, reports failures, then reloads the list
@@ -189,19 +198,45 @@ useEffect(() => {
 
   const createFolder = () => {
     const name = window.prompt('New folder name:')?.trim();
-    if (name) run(() => api('/folders', { method: 'POST', body: { name, parent_id: folderId } }));
+    if (name) run(() => api('/folders/', { method: 'POST', body: { name, parent_id: folderId } }));
   };
 
   const upload = (e) => {
-    const files = Array.from(e.target.files);
+    const picked = Array.from(e.target.files);
     e.target.value = '';
     run(async () => {
-      for (const file of files) {
-        const body = new FormData();
-        body.append('file', file);
-        if (folderId) body.append('folder_id', folderId);
-        await api('/files/upload', { method: 'POST', body });
+      const made = new Map(); // "parent/name" -> folder id
+      const failed = [];
+      try {
+        for (const [index, file] of picked.entries()) {
+          setProgress(`Uploading ${index + 1} of ${picked.length}…`);
+          // empty for single files, "Folder/Sub/file.txt" for a folder upload
+          const dirs = file.webkitRelativePath.split('/').slice(0, -1);
+          let parentId = folderId;
+          for (const name of dirs) {
+            const key = `${parentId}/${name}`;
+            if (!made.has(key)) {
+              const listing = await api(itemsPath(parentId));
+              const found =
+                listing.folders.find((f) => f.name === name) ??
+                (await api('/folders/', { method: 'POST', body: { name, parent_id: parentId } }));
+              made.set(key, found.id);
+            }
+            parentId = made.get(key);
+          }
+          const body = new FormData();
+          // without the third argument, folder uploads send "Folder/Sub/file" as the name
+          body.append('file', file, file.name);
+          if (parentId) body.append('folder_id', parentId);
+          // one unsupported file must not stop the rest of a folder
+          await api('/files/upload', { method: 'POST', body }).catch((err) =>
+            failed.push(`${file.name}: ${err.message}`),
+          );
+        }
+      } finally {
+        setProgress('');
       }
+      if (failed.length) throw new Error(`Not uploaded:\n${failed.join('\n')}`);
     });
   };
 
@@ -216,7 +251,7 @@ useEffect(() => {
     if (!window.confirm(`Delete "${nameOf(item)}" permanently?`)) return;
     run(async () => {
       await api(`/${type}s/${item.id}`, { method: 'DELETE' });
-      if (clipboard?.type === type && clipboard.item.id === item.id) setClipboard(null);
+      if (clipboard?.item.id === item.id) setClipboard(null);
     });
   };
 
@@ -240,367 +275,168 @@ useEffect(() => {
   const openMenu = (e, type = 'empty', item = null) => {
     e.preventDefault();
     e.stopPropagation();
+    if (item) setSelected(item.id);
+    // keyboard activation has no pointer position, so open beside the button
+    const box = e.currentTarget.getBoundingClientRect();
+    const [px, py] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [box.right - 192, box.bottom];
     setMenu({
       type,
       item,
-      x: Math.min(e.clientX, window.innerWidth - 200),
-      y: Math.min(e.clientY, window.innerHeight - 210),
+      x: Math.max(8, Math.min(px, window.innerWidth - 200)),
+      y: Math.max(8, Math.min(py, window.innerHeight - 190)),
     });
   };
 
+  // Paste this into a question to limit the search to one folder
   const copyPath = (target) => {
     const fullPath = '/' + [...path, target].map((p) => p.name).join('/');
     navigator.clipboard.writeText(fullPath).catch(() => window.alert('Could not copy the path.'));
   };
 
-  const showChat = (id, history = []) => {
-    session.current += 1;
-    setChatId(id);
-    setMessages(history.length ? history : [WELCOME]);
-    setSending(false);
-  };
-
-  const openChat = async (id) => {
-    showChat(id);
-    const current = session.current;
-    try {
-      const history = await api(`/chats/${id}/messages`);
-      if (session.current === current && history.length) setMessages(history);
-    } catch (err) {
-      window.alert(err.message);
-    }
-  };
-
-  const deleteChat = async (e, id) => {
-    e.stopPropagation();
-    if (!window.confirm('Delete this chat?')) return;
-    try {
-      await api(`/chats/${id}`, { method: 'DELETE' });
-      if (chatId === id) showChat(null);
-      loadChats();
-    } catch (err) {
-      window.alert(err.message);
-    }
-  };
-
-  const send = async (e) => {
-    e.preventDefault();
-    const text = prompt.trim();
-    if (!text || sending) return;
-    const current = session.current;
-    const reply = (message) => {
-      if (session.current === current) setMessages((prev) => [...prev, message]);
-    };
-
-    reply({ role: 'user', content: text });
-    setPrompt('');
-    setSending(true);
-    try {
-      const data = await api(chatId ? `/chats/send?chat_id=${chatId}` : '/chats/send', {
-        method: 'POST',
-        body: { question: text, folder_id: scope?.id ?? null },
-      });
-      if (session.current === current) setChatId(data.chat_id);
-      reply(data.message);
-      loadChats();
-    } catch (err) {
-      reply({ role: 'assistant', content: `Error: ${err.message}` });
-    } finally {
-      if (session.current === current) setSending(false);
-    }
-  };
-
   const renderRow = (type, item) => {
-    const isCut =
-      clipboard?.action === 'cut' && clipboard.type === type && clipboard.item.id === item.id;
+    const isCut = clipboard?.action === 'cut' && clipboard.item.id === item.id;
+    const open = type === 'folder' ? () => goTo([...path, item]) : undefined;
     return (
       <div
-        key={`${type}-${item.id}`}
-        onDoubleClick={type === 'folder' ? () => goTo([...path, item]) : undefined}
+        key={item.id}
+        role="row"
+        tabIndex={0}
+        onClick={() => setSelected(item.id)}
+        onDoubleClick={open}
+        onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open?.()}
         onContextMenu={(e) => openMenu(e, type, item)}
-        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer hover:bg-[var(--bg-hover)] ${isCut ? 'opacity-45' : ''}`}
+        className={`${COLUMNS} h-9 px-3 text-[13px] cursor-default border-b border-[var(--border)]/60 ${
+          selected === item.id ? 'bg-[var(--selected)]' : 'hover:bg-[var(--hover)]'
+        } ${isCut ? 'opacity-45' : ''}`}
       >
-        {type === 'folder' ? (
-          <Folder size={16} className="shrink-0" style={{ color: 'var(--icon-folder)' }} />
-        ) : (
-          <FileIcon name={item.display_name} />
-        )}
-        <span className="flex-1 truncate">{nameOf(item)}</span>
-        {type === 'file' && STATUS_STYLE[item.index_status] && (
-          <span
-            className={`text-[11px] shrink-0 ${item.index_status === 'indexing' ? 'animate-pulse' : ''}`}
-            style={{ color: STATUS_STYLE[item.index_status].color }}
-          >
-            {STATUS_STYLE[item.index_status].label}
-          </span>
-        )}
-        {type === 'file' && item.size_bytes > 0 && (
-          <span className="text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-            {Math.ceil(item.size_bytes / 1024)} KB
-          </span>
-        )}
+        <span className="flex items-center gap-2 min-w-0">
+          {type === 'folder' ? (
+            <Folder size={16} className="shrink-0 text-[var(--folder)] fill-current/25" />
+          ) : (
+            <FileIcon name={item.display_name} />
+          )}
+          <span className="truncate" title={nameOf(item)}>{nameOf(item)}</span>
+        </span>
+        <span className="flex">{type === 'file' && <Status value={item.index_status} />}</span>
+        <span className="text-xs text-right tabular-nums text-[var(--text-3)]">{formatSize(item.size_bytes)}</span>
+        <span className="hidden md:block text-xs text-right text-[var(--text-3)]">{formatDate(item.created_at)}</span>
+        <button
+          type="button"
+          aria-label={`Actions for ${nameOf(item)}`}
+          onClick={(e) => openMenu(e, type, item)}
+          className="size-7 grid place-items-center rounded-md text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--surface)] cursor-pointer"
+        >
+          <Ellipsis size={15} />
+        </button>
       </div>
     );
   };
 
-  const border = { borderColor: 'var(--border-subtle)' };
+  const message = loading
+    ? 'Loading…'
+    : data.error
+      ? data.error
+      : !folders.length && !files.length
+        ? query
+          ? 'Nothing matches that name.'
+          : 'This folder is empty. Upload files or create a folder.'
+        : '';
 
   return (
-    <div className="flex h-screen w-screen select-none">
-      {/* File explorer */}
-      <aside
-        className="w-[30%] min-w-[280px] max-w-[420px] flex flex-col border-r"
-        style={{ ...border, backgroundColor: 'var(--bg-sidebar)' }}
-      >
-        <header className="h-14 px-4 flex items-center justify-between border-b" style={border}>
-          <div className="flex items-center gap-2 font-semibold tracking-tight">
-            <Sparkles size={18} style={{ color: 'var(--accent-primary)' }} />
-            FolderMind
-          </div>
-          <div className="flex gap-1" style={{ color: 'var(--text-secondary)' }}>
-            <IconButton icon={FolderPlus} title="New Folder" onClick={createFolder} />
-            <IconButton
-              icon={Upload}
-              title="Upload Files"
-              onClick={() => fileInput.current.click()}
-            />
-          </div>
+    <div className="h-dvh p-0 sm:p-4 flex justify-center">
+      <main className="w-full max-w-4xl h-full flex flex-col overflow-hidden bg-[var(--surface)] sm:rounded-xl sm:border border-[var(--border)] sm:shadow-lg select-none">
+        <header className="h-12 px-3 flex items-center gap-2 border-b border-[var(--border)]">
+          <Folder size={18} className="text-[var(--accent)] fill-current/25" />
+          <h1 className="m-0 mr-auto text-sm font-semibold">FolderMind</h1>
+          <ToolButton icon={FolderPlus} label="New folder" onClick={createFolder} />
+          <ToolButton icon={FolderUp} label="Upload folder" disabled={!!progress} onClick={() => folderInput.current.click()} />
+          <ToolButton icon={Upload} label="Upload files" primary disabled={!!progress} onClick={() => fileInput.current.click()} />
         </header>
 
-        <nav
-          className="px-3 py-2 flex items-center gap-1 text-xs overflow-x-auto border-b"
-          style={{ ...border, color: 'var(--text-secondary)' }}
-        >
-          <button
-            onClick={() => goTo([])}
-            className="flex items-center gap-1 shrink-0 hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <Home size={13} /> Home
-          </button>
-          {path.map((crumb, i) => (
-            <React.Fragment key={crumb.id}>
-              <ChevronRight size={13} className="shrink-0 opacity-50" />
-              <button
-                onClick={() => goTo(path.slice(0, i + 1))}
-                className="truncate max-w-[100px] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                {crumb.name}
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
+        <div className="h-10 px-2 flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)]">
+          <ToolButton icon={ArrowUp} label="Up" disabled={!path.length} onClick={() => goTo(path.slice(0, -1))} />
+          <nav aria-label="Folder path" className="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto text-xs text-[var(--text-2)]">
+            {[{ id: null, name: 'Home' }, ...path].map((crumb, i) => (
+              <span key={crumb.id ?? 'home'} className="flex items-center gap-0.5 shrink-0">
+                {i > 0 && <ChevronRight size={13} className="opacity-50" />}
+                <button
+                  type="button"
+                  onClick={() => goTo(path.slice(0, i))}
+                  className={`px-1.5 py-1 rounded max-w-40 truncate cursor-pointer hover:bg-[var(--hover)] ${i === path.length ? 'text-[var(--text)] font-medium' : ''}`}
+                >
+                  {crumb.name}
+                </button>
+              </span>
+            ))}
+          </nav>
+          {clipboard && <ToolButton icon={ClipboardPaste} label="Paste" onClick={paste} />}
+          <label className="relative shrink-0">
+            <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter by name"
+              aria-label="Filter by name"
+              className="h-7 w-32 sm:w-48 pl-7 pr-2 rounded-md text-xs bg-[var(--surface)] border border-[var(--border)] placeholder:text-[var(--text-3)] select-text"
+            />
+          </label>
+        </div>
 
-        <div onContextMenu={openMenu} className="flex-[3] min-h-0 overflow-y-auto p-2 space-y-0.5">
-          {loading ? (
-            <p className="text-xs p-4 text-center" style={{ color: 'var(--text-muted)' }}>
-              Loading...
+        <div className={`${COLUMNS} h-8 px-3 text-[11px] font-medium uppercase tracking-wide text-[var(--text-3)] border-b border-[var(--border)]`}>
+          <span>Name</span>
+          <span>Status</span>
+          <span className="text-right">Size</span>
+          <span className="hidden md:block text-right">Added</span>
+          <span />
+        </div>
+
+        <div role="table" aria-label="Folder contents" onContextMenu={openMenu} className="flex-1 min-h-0 overflow-y-auto">
+          {folders.map((f) => renderRow('folder', f))}
+          {files.map((f) => renderRow('file', f))}
+          {message && (
+            <p className={`p-8 text-center text-xs ${data.error && !loading ? 'text-[var(--danger)]' : 'text-[var(--text-3)]'}`}>
+              {message}
             </p>
-          ) : isEmpty ? (
-            <p
-              className="h-full flex items-center justify-center text-center text-xs p-6"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              This folder is empty. Right-click here to upload files or create a folder.
-            </p>
-          ) : (
-            <>
-              {items.folders.map((f) => renderRow('folder', f))}
-              {items.files.map((f) => renderRow('file', f))}
-            </>
           )}
         </div>
 
-        <section className="flex-[2] min-h-0 flex flex-col border-t" style={border}>
-          <div
-            className="px-3 py-2 flex items-center justify-between text-xs font-medium"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            CHAT HISTORY
-            <button
-              onClick={() => showChat(null)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--bg-hover)] cursor-pointer"
-              style={{ color: 'var(--accent-hover)' }}
-            >
-              <Plus size={13} /> New Chat
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
-            {chats.length === 0 ? (
-              <p className="p-3 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                No saved chats yet.
-              </p>
-            ) : (
-              chats.map((chat) => (
-                <div
-                  key={chat.id}
-                  onClick={() => openChat(chat.id)}
-                  className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer ${chat.id === chatId ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'}`}
-                >
-                  <MessageSquare size={14} className="shrink-0" />
-                  <span className="flex-1 truncate">{chat.title}</span>
-                  <button
-                    onClick={(e) => deleteChat(e, chat.id)}
-                    title="Delete Chat"
-                    className="opacity-0 group-hover:opacity-100 hover:text-[var(--danger)] cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+        <footer className="h-8 px-3 flex items-center justify-between text-[11px] text-[var(--text-3)] border-t border-[var(--border)] bg-[var(--surface-2)]">
+          <span>
+            {folders.length} folder{folders.length === 1 ? '' : 's'} · {files.length} file{files.length === 1 ? '' : 's'}
+            {totalSize > 0 && ` · ${formatSize(totalSize)}`}
+          </span>
+          <span aria-live="polite" className="text-[var(--accent)]">{progress}</span>
+        </footer>
 
         <input ref={fileInput} type="file" multiple hidden onChange={upload} />
         <input ref={folderInput} type="file" webkitdirectory="" hidden onChange={upload} />
-      </aside>
-
-      {/* AI workspace */}
-      <main className="flex-1 flex flex-col min-w-0" style={{ backgroundColor: 'var(--bg-chat)' }}>
-        <header className="h-14 px-6 flex items-center gap-2 text-xs border-b" style={border}>
-          <span style={{ color: 'var(--text-secondary)' }}>Search Scope:</span>
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-            style={{
-              backgroundColor: scope ? 'var(--bg-active)' : 'var(--bg-elevated)',
-              color: scope ? 'var(--accent-hover)' : 'var(--text-secondary)',
-            }}
-          >
-            {scope ? <Folder size={13} /> : <Globe size={13} />}
-            {scope?.name ?? 'All Files (Global DB)'}
-            {scope && (
-              <button
-                onClick={() => setScoped(false)}
-                title="Switch to Global Search"
-                className="hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </span>
-        </header>
-
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {messages.map((msg, i) => (
-            <div
-              key={i}
-              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              <div
-                className="max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed select-text"
-                style={{
-                  backgroundColor:
-                    msg.role === 'user' ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {msg.role === 'user' ? (
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-                ) : (
-                  <Markdown text={msg.content} />
-                )}
-                {msg.sources?.length > 0 && (
-                  <div
-                    className="mt-2 pt-2 border-t text-[11px] flex flex-wrap gap-1.5"
-                    style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}
-                  >
-                    Sources:
-                    {msg.sources.map((src, j) => (
-                      <span key={j} className="px-2 rounded-full bg-[var(--bg-hover)]">
-                        {src}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {sending && (
-            <div
-              className="flex items-center gap-2 text-sm"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <Loader2 size={16} className="animate-spin" /> Thinking...
-            </div>
-          )}
-          <div ref={messagesEnd} />
-        </div>
-
-        <div className="p-4">
-          <form
-            onSubmit={send}
-            className="max-w-3xl mx-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl border"
-            style={{ ...border, backgroundColor: 'var(--bg-elevated)' }}
-          >
-            <input
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={`Ask about ${scope?.name ?? 'all your files'}...`}
-              className="flex-1 bg-transparent text-sm outline-none"
-              style={{ color: 'var(--text-primary)' }}
-            />
-            <button
-              type="submit"
-              disabled={sending}
-              title="Send"
-              className="disabled:opacity-50 p-2 rounded-xl cursor-pointer text-white"
-              style={{ backgroundColor: 'var(--accent-primary)' }}
-            >
-              <Send size={16} />
-            </button>
-          </form>
-        </div>
       </main>
 
-      {/* Right-click menu */}
       {menu && (
         <div
-          className="fixed z-50 w-48 rounded-xl border shadow-2xl py-1.5 text-xs"
-          style={{
-            top: menu.y,
-            left: menu.x,
-            backgroundColor: 'var(--bg-elevated)',
-            borderColor: 'var(--border-strong)',
-          }}
+          className="fixed z-50 w-48 py-1 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] shadow-xl"
+          style={{ top: menu.y, left: menu.x }}
         >
           {menu.type === 'empty' ? (
             <>
-              <MenuButton icon={FolderPlus} onClick={createFolder}>
-                New Folder
-              </MenuButton>
-              <MenuButton icon={Upload} onClick={() => fileInput.current.click()}>
-                Upload Files
-              </MenuButton>
-              <MenuButton icon={Upload} onClick={() => folderInput.current.click()}>
-                Upload Folder
-              </MenuButton>
+              <MenuButton icon={FolderPlus} onClick={createFolder}>New folder</MenuButton>
+              <MenuButton icon={Upload} onClick={() => fileInput.current.click()}>Upload files</MenuButton>
+              <MenuButton icon={FolderUp} onClick={() => folderInput.current.click()}>Upload folder</MenuButton>
               {clipboard && (
-                <MenuButton icon={ClipboardPaste} color="var(--accent-hover)" onClick={paste}>
-                  Paste "{nameOf(clipboard.item)}"
-                </MenuButton>
+                <MenuButton icon={ClipboardPaste} onClick={paste}>Paste "{nameOf(clipboard.item)}"</MenuButton>
               )}
             </>
           ) : (
             <>
-              {menu.type === 'folder' && (
-                <MenuButton icon={Link2} onClick={() => copyPath(menu.item)}>
-                  Copy Path
-                </MenuButton>
+              {menu.type === 'folder' ? (
+                <MenuButton icon={Link2} onClick={() => copyPath(menu.item)}>Copy path</MenuButton>
+              ) : (
+                <MenuButton icon={Copy} onClick={() => setClipboard({ ...menu, action: 'copy' })}>Copy</MenuButton>
               )}
-              {menu.type === 'file' && (
-                <MenuButton icon={Copy} onClick={() => setClipboard({ ...menu, action: 'copy' })}>
-                  Copy
-                </MenuButton>
-              )}
-              <MenuButton icon={Scissors} onClick={() => setClipboard({ ...menu, action: 'cut' })}>
-                Cut
-              </MenuButton>
-              <MenuButton icon={Edit3} onClick={() => rename(menu)}>
-                Rename
-              </MenuButton>
-              <MenuButton icon={Trash2} color="var(--danger)" onClick={() => remove(menu)}>
-                Delete
-              </MenuButton>
+              <MenuButton icon={Scissors} onClick={() => setClipboard({ ...menu, action: 'cut' })}>Cut</MenuButton>
+              <MenuButton icon={Pencil} onClick={() => rename(menu)}>Rename</MenuButton>
+              <MenuButton icon={Trash2} danger onClick={() => remove(menu)}>Delete</MenuButton>
             </>
           )}
         </div>
