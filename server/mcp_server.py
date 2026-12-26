@@ -20,10 +20,12 @@ def folder_id_for(folder_path: str):
 
 
 @mcp.tool()
-def search_documents(question: str, folder_path: str = "") -> str:
+def search_documents(question: str, folder_path: str = "", limit: int | None = None) -> str:
     """Search the FolderMind documents and return the matching text.
-    folder_path (such as /Work/Projects) limits it to that folder and its subfolders."""
-    _, rows = retrieve(question, folder_id_for(folder_path))
+    folder_path (such as /Work/Projects) limits it to that folder and its subfolders.
+    limit keeps only that many best matches (at least 1), for a shorter reply."""
+    _, rows = retrieve(question, folder_id_for(folder_path),
+                       limit=None if limit is None else max(1, limit))
     return "\n\n---\n\n".join(redact(r["chunk_text"]) for r in rows) or "No matches."
 
 

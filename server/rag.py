@@ -220,7 +220,7 @@ def merge(best: list, *others: list) -> list:
 
 
 def retrieve(question: str, folder_id: UUID | None = None,
-             hybrid: bool = True) -> tuple:
+             hybrid: bool = True, limit: int | None = None) -> tuple:
     """Return (best matches, matches plus their neighbouring chunks)."""
     query_vector = embed_texts([question], "search_query: ")[0]
 
@@ -248,5 +248,5 @@ def retrieve(question: str, folder_id: UUID | None = None,
             params["limit"] = TOP_K + 2 * EXTRA
             others.append(cur.execute(KEYWORD_SQL.format(scope=scope), params).fetchall())
 
-        hits = merge(by_meaning, *others)
+        hits = merge(by_meaning, *others)[:limit]  # None keeps them all
         return hits, add_neighbours(cur, hits)

@@ -27,6 +27,7 @@ class Scope(BaseModel):
 
 class SearchRequest(Scope):
     question: str
+    limit: Optional[int] = Field(None, ge=1)  # best matches to return, with their neighbours
 
 
 class CountRequest(Scope):
@@ -49,7 +50,7 @@ def count(body: CountRequest):
 # Matched chunks and their neighbours, for an AI assistant to answer from
 @router.post("/search")
 def search(body: SearchRequest):
-    _, rows = retrieve(body.question, body.resolve())
+    _, rows = retrieve(body.question, body.resolve(), limit=body.limit)
     return {
         "chunks": [
             {"source": row["display_name"], "text": redact(row["chunk_text"])}
