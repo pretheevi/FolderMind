@@ -634,6 +634,19 @@ today, but not edited. The steps, in order:
 3. A terminal, only if it is still missed. It needs a login first, because it could
    run any command on the computer.
 
+### Before real production use
+
+FolderMind is made for one person on one computer. For more users or much more data,
+these gaps come first, most important at the top:
+
+| Gap | Why it matters | What to do |
+|---|---|---|
+| No login or permissions | Anyone who can reach the server can see and delete everything | Add accounts, and check in every request and search what the user may see |
+| Indexing runs inside the web server | A restart stops unfinished uploads, and large imports compete with searches | Move it to a separate worker with a queue that continues after a restart |
+| Search quality is measured on a small set | 24 questions about tidy, made-up files say little about large, messy ones | Test with more questions and realistic files without private data, including code |
+| Search compares every chunk | Accurate and fast enough at about 7,000 chunks, but slower as they grow | Measure at a larger size, then tune a vector index and check that it still finds the best matches |
+| No automatic tests on GitHub, monitoring or backups | Problems can go unnoticed and data can be lost | Run the tests on every push, record errors and slow searches, and back up the database and `storage/` together |
+
 ## Data
 
 Demo it with made-up documents only.
