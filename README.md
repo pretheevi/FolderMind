@@ -588,6 +588,52 @@ run and not changed after it. Result on 27 December 2026:
 - **Search quality on code is not measured,** and the models were made for ordinary text.
 - Images, charts and scanned PDFs are not read.
 
+## Plans
+
+Nothing in this section is built yet.
+
+### Next: search in images, audio and video
+
+All models run locally. The names are candidates that have not been tried here.
+
+**Images** get two things, saved separately:
+
+| Saved | Made by | Finds |
+|---|---|---|
+| Image embedding | `nomic-embed-vision-v1.5` | How a picture looks, such as "red logo" |
+| Description, visible text and their text embedding | A small vision model, `qwen3-vl:2b` or `moondream` | Meaning and exact words. The assistant and the reranker can read it |
+
+- The two are searched separately and the rankings merged, because image and text
+  scores are not on the same scale.
+- An image is embedded first, so it can be found soon. The slower description follows
+  in the background.
+- Descriptions are marked as written by AI, because they can be wrong.
+- Both are saved once and made again only when the image changes.
+
+**Audio** is turned into text with times by `faster-whisper`, so a result opens at the
+right moment.
+
+**Video** uses both: its speech as text, and a picture every few seconds as an image
+embedding. Only pictures where the scene changes get a description, to save time.
+
+The steps, in order:
+
+1. Check that the installed `nomic-embed-text` is v1.5, which the image model needs.
+2. Compare the two vision models on about ten made-up pictures, for speed and accuracy.
+3. Build images, then audio, then video.
+
+### Later: work on projects in the app
+
+Project folders can be opened and searched
+today, but not edited. The steps, in order:
+
+1. A Projects app on the desktop, with a code viewer and editor. Saving writes to the
+   real file, and only the changed text is embedded again.
+2. Git buttons: clone, pull, status and changes. Clones go to `projects/`, outside
+   `server/`, because the development server restarts when a Python file there changes.
+3. A terminal, only if it is still missed. It needs a login first, because it could
+   run any command on the computer.
+
 ## Data
 
 Demo it with made-up documents only.
