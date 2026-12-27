@@ -132,6 +132,12 @@ class DocLoader:
 
         return [section.strip() for section in loader() if section.strip()]
 
+    def load_pages(self) -> tuple[list[str], list[int]]:
+        """The pages of a PDF that have text, and their page numbers."""
+        pages = [(text.strip(), number)
+                 for number, text in enumerate(self._load_pdf(), start=1) if text.strip()]
+        return [text for text, _ in pages], [number for _, number in pages]
+
     def _load_text(self) -> list[str]:
         return [Path(self.file_path).read_text(encoding="utf-8-sig")]
 

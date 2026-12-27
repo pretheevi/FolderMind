@@ -122,8 +122,9 @@ class FileFolderHandler:
         # each copied chunk points at the copy of its row
         self.db.execute(
             """
-            INSERT INTO document_chunks (file_id, chunk_index, chunk_text, embedding, row_id)
-            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id
+            INSERT INTO document_chunks
+                (file_id, chunk_index, chunk_text, embedding, row_id, page_number)
+            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id, c.page_number
             FROM document_chunks c
             LEFT JOIN sheet_rows r ON r.id = c.row_id
             LEFT JOIN sheets o ON o.id = r.sheet_id

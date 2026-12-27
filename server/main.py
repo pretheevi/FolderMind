@@ -1,4 +1,5 @@
 import os
+import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 from uuid import UUID
@@ -7,11 +8,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from database import DB, get_db
 from file_folder_query import FileFolderHandler
 from migrate import migrate
+from reranker import reranker
 from routes import files, folders, preview, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     migrate()
+    # in the background, so the server answers while the model loads
+    threading.Thread(target=reranker.warm_up, daemon=True).start()
     yield
 
 

@@ -1,33 +1,301 @@
 # FolderMind
 
 A document manager that AI assistants can search. Upload and organize files in a
-React file explorer; Claude or another MCP client searches them by meaning and
-keywords.
+browser app laid out like VS Code, and let Claude or another assistant answer
+questions from them.
+
+The server has **no chat model**. It does the retrieval; the assistant writes the
+answer from the text it gets back.
 
 ## How it works
 
-- **client/**: React app laid out like VS Code: a folder tree (upload files or whole
-  folders, rename, move, copy, delete) and tabs that preview Excel sheets.
-- **server/**: FastAPI. Splits documents into chunks, embeds them with a local
-  Ollama model and stores them in PostgreSQL with pgvector.
-- **server/mcp_server.py**: MCP tools for AI assistants: `search_documents`
-  (closest matches) and `count_test_cases` (exact count and list of spreadsheet
-  rows). The same are available over HTTP at `POST /api/search` and
-  `POST /api/count`.
-- Excel files are cleaned on upload (header rows, merged cells) and saved row by
-  row. `POST /api/rows` filters, counts and groups them by column (MCP tool
-  `query_sheet_rows`), and `GET /api/files/{id}/sheet-report` shows what was
-  detected in each sheet.
+```
+React app ──upload──> FastAPI ──> split into chunks ──> Ollama embeddings
+                         │                                   │
+                         └──> original file in storage/      ▼
+                                                  PostgreSQL + pgvector
+                                                             ▲
+Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
+```
 
-The server has no chat model. The AI assistant writes the answer from the
-matching text.
+1. A file is uploaded (up to 20 MB) and validated.
+2. It is read into its natural sections (headings, pages, rows, requests).
+3. Sections are split into chunks and embedded with `nomic-embed-text`
+   (768 numbers per chunk), in the background.
+4. An assistant asks a question and answers from the returned text.
+
+Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
+`.xlsx`, including Postman collections.
+
+### What is stored
+
+| Where | What |
+|---|---|
+| `server/storage/` | The original file, unchanged |
+| `folders`, `files` | Folder tree, file name, path, size, indexing status |
+| `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
+| `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
+| `sheet_rows` | One per Excel data row, its values as JSON |
+
+## Chunking
+
+Files are split along their structure first, and only then by size.
+
+| File | One section is |
+|---|---|
+| Markdown, Word, HTML | A heading and its text |
+| PDF | A page |
+| Excel, CSV | A row |
+| Postman collection | A request, plus a list of each folder's contents |
+| JSON, XML | A top-level item or element |
+
+- A section over **500 characters** is split by paragraph, then line, sentence
+  and word, with up to 50 characters of overlap. Excel rows and Postman requests
+  may be **1,500 characters**, to stay whole.
+- Every chunk starts with `File: <name>`. Split pieces repeat their heading.
+- A heading with no text of its own joins the section below it.
+- Postman headers, auth, variables and form values are not indexed, because they
+  can hold secrets.
+
+### Cleaning Excel sheets
+
+- Finds one-row or two-row headers and joins them into one name per column, such
+  as `Release 1 - Status`.
+- Fills values merged down, such as a module name, into every row they cover.
+- Treats a merged banner row as a `Section` for the rows below it.
+- Keeps title rows and sheets without headers, labelled by column letter.
+
+The header rules are guesses. Check them with
+`GET /api/files/{id}/sheet-report`.
+
+## Search strategies
+
+There are three ways to ask, for three kinds of question.
+
+### 1. Search: "What does the document say about X?"
+
+```
+question ──> by meaning (pgvector) ──┐
+        └──> by keyword (full text) ─┴─> merge ──> up to 25 candidates
+                                                        │
+             best 10 + neighbours <── rerank each against the question
+```
+
+1. **Candidates.** Search by meaning (cosine distance) and by keyword (PostgreSQL
+   full text, where rare words count more) and merge the results. The same chunk,
+   or the same text in a copied file, is compared once.
+2. **Reranking.** A local cross-encoder reads the question and each candidate
+   together and gives a score from 0 to 1. This is more accurate than comparing
+   embeddings, but too slow to run on every chunk.
+3. **Neighbours.** The chunk before and after each match is added as context.
+   Matches stay in rank order.
+
+A folder limits the search to it and its subfolders. A path such as
+`/Work/Projects` in the question does the same when no folder is given.
+
+If the reranker is off, missing or fails, search still works: it keeps the hybrid
+order, and the response says so and why.
+
+#### Searching in rounds
+
+The server never decides to search again; the assistant does. Each response lists
+the chunk ids it returned. Sending them back as `exclude_chunk_ids` gives
+different text the next time, so rounds cannot repeat and always come to an end.
+
+### 2. Count: "How many test cases mention X?"
+
+Reads every stored file, not just the closest matches, and returns the exact
+number of rows containing **all** the keywords. A keyword matches the start of a
+word.
+
+### 3. Row query: "How many GET endpoints failed?"
+
+Filters the saved Excel rows by column value, then counts or groups them.
+
+## API
+
+Base URL: `http://127.0.0.1:8000/api`. Interactive docs are at `/docs` on the
+same server.
+
+### Folders and files
+
+| Method and path | Does |
+|---|---|
+| `GET /items?folder_id=` | Folders and files inside a folder (root if omitted) |
+| `POST /folders/` | Create a folder |
+| `PATCH /folders/{id}/rename`, `/move` | Rename or move a folder |
+| `DELETE /folders/{id}` | Delete a folder and everything in it |
+| `POST /files/upload` | Upload a file (`file`, optional `folder_id`) |
+| `PATCH /files/{id}/rename`, `/move` | Rename or move a file |
+| `POST /files/{id}/copy` | Copy a file with its chunks and rows |
+| `DELETE /files/{id}` | Delete a file |
+
+### Preview
+
+| Method and path | Does |
+|---|---|
+| `GET /files/{id}/content` | The original file |
+| `GET /files/{id}/sheets` | Saved sheets of an Excel file |
+| `GET /files/{id}/sheets/{position}/rows?offset=&limit=` | Cleaned rows, a page at a time |
+| `GET /files/{id}/sheet-report` | Detected headers, columns and warnings |
+
+### Questions
+
+#### `POST /search`
+
+| Field | Meaning | Default |
+|---|---|---|
+| `question` | What to look for; matches are scored against it | required |
+| `folder_path` or `folder_id` | Search only this folder and its subfolders | everything |
+| `limit` | Best matches to return | 10 |
+| `candidate_limit` | Chunks to compare first, at most 100 | 25 |
+| `exclude_chunk_ids` | Chunks already seen in earlier rounds | none |
+| `refinement` | Extra words to search for, without changing the scoring | none |
+| `include_neighbours` | Also return the text around each match | `true` |
+| `round` | Your own round number, returned unchanged | none |
+
+```json
+{ "question": "How does login work?", "folder_path": "/Work", "limit": 1 }
+```
+
+```json
+{
+  "chunks": [
+    {
+      "source": "guide.md",
+      "text": "File: guide.md\n\n## Login\nUsers sign in with ...",
+      "chunk_id": "3f0c9a52-6a51-4b0e-9d53-0f6a2f1f7c11",
+      "file_id": "a1d2c3b4-0000-4000-8000-000000000001",
+      "file_name": "guide.md",
+      "folder_path": "/Work/Docs",
+      "location": { "heading": "Login" },
+      "is_match": true,
+      "neighbour_of": null,
+      "score": 0.94,
+      "similarity": 0.71,
+      "found_by": ["meaning", "keywords"],
+      "duplicates": []
+    }
+  ],
+  "returned_chunk_ids": ["3f0c9a52-6a51-4b0e-9d53-0f6a2f1f7c11"],
+  "candidate_count": 25,
+  "result_count": 1,
+  "more_candidates_available": true,
+  "retrieval": {
+    "round": null,
+    "ranking": "reranker",
+    "reranker_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+    "fallback_reason": null,
+    "limit": 1,
+    "candidate_limit": 25,
+    "max_candidate_limit": 100,
+    "excluded_count": 0,
+    "folder_path": "/Work"
+  }
+}
+```
+
+- `location` holds `page`, `sheet` and `row`, or `heading`, and only what is
+  known. It is empty for a plain text file.
+- `score` is empty when the hybrid order was used. A neighbour has no score; it
+  names its match in `neighbour_of`.
+- `more_candidates_available` means other chunks exist in the folder, **not**
+  that they are relevant.
+
+The next round, with other words and without the text already seen:
+
+```json
+{
+  "question": "How does login work?",
+  "refinement": "sign in authentication session",
+  "folder_path": "/Work",
+  "exclude_chunk_ids": ["3f0c9a52-6a51-4b0e-9d53-0f6a2f1f7c11"],
+  "round": 2
+}
+```
+
+#### `POST /count` and `POST /rows`
+
+`POST /count`: `keywords`, optional `folder_path`, `limit`, `full`, `fields`.
+
+```json
+{ "keywords": ["login", "timeout"], "fields": ["TC ID", "Title"] }
+```
+
+`POST /rows`: optional `file`, `sheet`, `where`, `keywords`, `group_by`,
+`fields`, `limit`, `folder_path`.
+
+```json
+{ "sheet": "API Tests", "where": { "Method": "GET" }, "group_by": "Status" }
+```
+
+`where` matches a whole value, ignoring case. The response lists files under
+`not_loaded` if their rows were never saved; they are not in the total.
+
+## The app
+
+- **Explorer:** folder tree with upload (files or folders), new folder, rename,
+  cut, copy, paste, delete, copy path and a name filter.
+- **Tabs:** one click opens a temporary tab; a double-click keeps it.
+- **Excel preview, Original:** the uploaded sheet with merged cells, colours and
+  column widths. Click a cell to read all of it.
+- **Excel preview, Cleaned:** the rows that search and the assistant use.
+- Other file types have no preview yet.
+
+## Claude integration
+
+An assistant can connect in two ways.
+
+**HTTP.** A coding assistant such as Claude Code calls the endpoints above with
+`curl` or the Postman CLI.
+
+**MCP.** `server/mcp_server.py` offers these tools:
+
+| Tool | Use |
+|---|---|
+| `search_documents` | Best matching text with its source, score and chunk ids |
+| `count_test_cases` | Exact count and list of spreadsheet rows |
+| `query_sheet_rows` | Filter, count and group Excel rows by column |
+| `excel_sheet_report` | Sheets, headers and columns of an Excel file |
+
+`search_documents` takes the same options as `/search`, except `folder_id` and
+`round`. Its description tells the assistant that:
+
+- results are evidence, not everything the documents say;
+- it must not claim to have read every document;
+- exact counts come from `count_test_cases` or `query_sheet_rows`;
+- it may search again with `exclude_chunk_ids` and `refinement`, and should stop
+  when new rounds add nothing.
+
+For example, "How is a locked account reopened?" might become:
+
+1. `search_documents(question="How is a locked account reopened?")`: finds the
+   lockout rule, but not how to undo it.
+2. `search_documents(question="How is a locked account reopened?",
+   refinement="unlock reset admin", exclude_chunk_ids=[ids from round 1])`:
+   finds the admin steps.
+3. The assistant answers, naming both files.
+
+`server/mcp-extension/` holds a manifest for installing it in a desktop client.
+The paths in `manifest.json` are specific to one machine; change them to yours.
 
 ## Run
 
-Needs PostgreSQL with pgvector (tables `folders`, `files`, `document_chunks`
-already created) and Ollama with `nomic-embed-text`.
+Needs Python, Node.js, PostgreSQL with pgvector (tables `folders`, `files` and
+`document_chunks` already created; the server adds the rest) and Ollama with
+`nomic-embed-text`.
 
 Create `server/.env` with `DATABASE_URL=...`, then:
+
+```powershell
+cd server; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
+```
+
+Download the reranking model once (about 23 MB). The server never downloads it itself:
+
+```powershell
+cd server; .\venv\Scripts\python.exe reranker.py
+```
 
 ```powershell
 cd server; .\venv\Scripts\fastapi.exe dev main.py
@@ -36,5 +304,97 @@ cd server; .\venv\Scripts\fastapi.exe dev main.py
 ```powershell
 cd client; npm install; npm run dev
 ```
+
+### Reranker settings
+
+Optional, in `server/.env`:
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `RERANKER_ENABLED` | `false` keeps the hybrid order | `true` |
+| `RERANKER_MODEL` | Hugging Face repository with an ONNX cross-encoder | `Xenova/ms-marco-MiniLM-L-6-v2` |
+| `RERANKER_FILE` | Model file in that repository | `onnx/model_int8.onnx` |
+| `RERANKER_MAX_TOKENS` | Longer question and chunk pairs are cut to this | `512` |
+| `RERANKER_THREADS` | Processor threads to use | half of them |
+
+After changing the model, run `python reranker.py` again and restart the server.
+
+### Performance
+
+Measured on a 4-core laptop (i5-1145G7, no GPU) with 25 candidates:
+
+| Model | Download | Scoring time | Languages |
+|---|---|---|---|
+| `Xenova/ms-marco-MiniLM-L-6-v2` (default) | 23 MB | about 1.2 s | English |
+| `onnx-community/bge-reranker-v2-m3-ONNX` | 570 MB | 18 to 24 s | Many |
+
+The larger model also needs about 1.2 GB of memory.
+
+Where the expected spreadsheet row landed, for 15 reworded questions:
+
+| Ranking | 1st | Top 3 | Top 10 | Whole search |
+|---|---|---|---|---|
+| Hybrid only | 4 | 8 | 12 | 0.5 s |
+| Default model | 7 | 9 | 14 | 2 s |
+| Larger model | 11 | 13 | 14 | 18 s |
+
+The larger model puts the right row first more often. With 10 results returned, an
+assistant sees the row equally often with either. This is a small test on one set
+of files, so treat it as a guide.
+
+- The model loads once, in the background when the server starts. The MCP server
+  is a separate process and loads its own copy on the first search.
+- Search by meaning compares every chunk, which takes about 0.15 s for 7,000 chunks
+  and grows with the collection. The vector index is not used, because it missed
+  close matches: with it, search never saw the closest chunk for 6 of 15 test
+  questions.
+- Time grows with `candidate_limit`. Lower it for speed, raise it to find more.
+- Indexing does not use the reranker.
+
+### Tests
+
+```powershell
+cd server; .\venv\Scripts\python.exe -m unittest
+```
+
+The tests use fake models, so nothing is downloaded. Database tests use temporary
+tables that are rolled back, and are skipped if PostgreSQL is not reachable.
+
+## Pros and cons
+
+### Pros
+
+- Embeddings run locally, and no chat model is needed on the server.
+- Hybrid search finds both meaning and exact terms such as codes and IDs, and a
+  local model reranks the results.
+- Every result names its file, folder and, where known, page, row or heading.
+- Exact counting and row queries answer what search alone cannot.
+- Messy spreadsheets are cleaned without changing the original.
+- The preview shows the original and what the AI reads.
+
+### Cons
+
+- **No login or permissions.** Anyone who can reach the server can read, change
+  and delete everything. Run it only on your own machine.
+- **Secrets are only partly hidden.** Search, count, row and cleaned-preview
+  responses mask labelled secrets. The original file, the database and the
+  Original preview do not.
+- **Text sent to a cloud assistant leaves your machine**, even though embedding
+  is local.
+- **Header detection can be wrong,** and headers cannot yet be set by hand.
+- **Two paths for counting:** `/count` re-reads files and `/rows` uses the
+  database, so they can differ for files uploaded before rows were saved.
+- **Renaming or copying keeps the old file name inside the chunk text.**
+- **`/count` slows down as files are added,** because it reads each one.
+- **PDFs uploaded before page numbers were saved** show no page until they are
+  uploaded again.
+- **Reranking makes each search slower,** and a score is a model's opinion, not
+  proof that the text answers the question.
+- **Retrieval quality is only lightly measured:** 15 questions, run by hand and not
+  part of the automated tests.
+- **Setup is partly manual:** there is no script for the base tables.
+- Images, charts and scanned PDFs are not read.
+
+## Data
 
 Demo it with made-up documents only.

@@ -1,8 +1,11 @@
 import json
+from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
-from rag import FOLDER_SCOPE, db_session, find_folder, retrieve
+from rag import FOLDER_SCOPE, db_session, find_folder
 from redact import redact
+from reranker import import_libraries
+from retrieval import retrieve
 from row_count import count_rows
 from row_query import query_rows
 from sheet_report import sheet_report
@@ -21,14 +24,72 @@ def folder_id_for(folder_path: str):
     return folder_id
 
 
+def describe(chunk: dict) -> str:
+    """One line that says where a chunk came from and why it is here."""
+    parts = [f"chunk {chunk['id']}"]
+    if "neighbour_of" in chunk:
+        parts.append(f"context for chunk {chunk['neighbour_of']}")
+    elif chunk["score"] is not None:
+        parts.append(f"relevance {chunk['score']:.3f}")
+    elif chunk["similarity"] is not None:
+        parts.append(f"similarity {chunk['similarity']:.3f}")
+    else:
+        parts.append("keyword match")
+    parts.append(f"{chunk['folder_path'].rstrip('/')}/{chunk['display_name']}")
+    parts += [f"{name} {redact(str(value))}" for name, value in chunk["location"].items()]
+    copies = [copy["display_name"] for copy in chunk.get("duplicates", [])]
+    if copies:
+        parts.append(f"same text in {', '.join(copies)}")
+    return f"[{' | '.join(parts)}]"
+
+
 @mcp.tool()
-def search_documents(question: str, folder_path: str = "", limit: int | None = None) -> str:
-    """Search the FolderMind documents and return the matching text.
+def search_documents(question: str, folder_path: str = "", limit: int | None = None,
+                     candidate_limit: int | None = None,
+                     exclude_chunk_ids: list[str] | None = None,
+                     refinement: str = "", include_neighbours: bool = True) -> str:
+    """Search the FolderMind documents by meaning and keywords, and return the
+    best matching text with its source.
+
+    The results are evidence, not everything the documents say. Only the closest
+    chunks are compared, so never claim to have read or checked every document.
+    For "how many" or "list all" questions do not count these results: use
+    count_test_cases or query_sheet_rows, which are exact.
+
+    If the results do not answer the question, search again: pass the ids listed
+    under returned_chunk_ids as exclude_chunk_ids to get different text, and put
+    other words for the same thing in refinement, or ask a more specific question.
+    Stop when the answer is found or new rounds add nothing useful, and say so if
+    the documents do not seem to answer it.
+
     folder_path (such as /Work/Projects) limits it to that folder and its subfolders.
-    limit keeps only that many best matches (at least 1), for a shorter reply."""
-    _, rows = retrieve(question, folder_id_for(folder_path),
-                       limit=None if limit is None else max(1, limit))
-    return "\n\n---\n\n".join(redact(r["chunk_text"]) for r in rows) or "No matches."
+    limit is how many best matches to return (default 10).
+    candidate_limit is how many chunks to compare first (default 25, at most 100);
+    more finds more but is slower.
+    include_neighbours also returns the text just before and after each match."""
+    try:
+        exclude = [UUID(chunk_id) for chunk_id in exclude_chunk_ids or []]
+    except ValueError:
+        raise ValueError("exclude_chunk_ids must be ids copied from returned_chunk_ids") from None
+    found = retrieve(
+        question, folder_id_for(folder_path),
+        None if limit is None else max(1, limit),
+        None if candidate_limit is None else max(1, candidate_limit),
+        exclude, refinement, include_neighbours,
+    )
+    if not found["chunks"]:
+        return "No matches." if not exclude_chunk_ids else "No matches besides the excluded chunks."
+    ranking = "reranked" if found["reranked"] else (
+        f"hybrid order, not reranked: {found['fallback_reason']}")
+    more = "yes, but they may not be relevant" if found["more_available"] else "no"
+    summary = "\n".join([
+        f"{found['result_count']} matches from {found['candidate_count']} candidates in "
+        f"{found['folder_path']} ({ranking}).",
+        f"Other chunks not shown: {more}.",
+        f"returned_chunk_ids: {json.dumps([str(i) for i in found['returned_ids']])}",
+    ])
+    blocks = [f"{describe(chunk)}\n{redact(chunk['chunk_text'])}" for chunk in found["chunks"]]
+    return "\n\n---\n\n".join([*blocks, summary])
 
 
 @mcp.tool()
@@ -79,4 +140,5 @@ def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str]
 
 
 if __name__ == "__main__":
+    import_libraries()  # must come first, see there
     mcp.run()  # talks to the desktop app over stdin/stdout

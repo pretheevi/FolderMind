@@ -63,8 +63,10 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
 
         try:
             DocumentValidator(temporary_disk_path).validate()
-            sheets = None
-            if file_extension.lower() == ".xlsx":
+            sheets = pages = None
+            if file_extension.lower() == ".pdf":
+                sections, pages = DocLoader(temporary_disk_path).load_pages()
+            elif file_extension.lower() == ".xlsx":
                 sheets = format_workbook(temporary_disk_path)
                 sections = [
                     row_section(sheet["name"], number, data)
@@ -100,6 +102,7 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             filename,
             sections,
             sheets,
+            pages,
         )
         return row
     finally:

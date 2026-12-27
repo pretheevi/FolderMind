@@ -45,6 +45,8 @@ STATEMENTS = [
        REFERENCES sheet_rows(id) ON DELETE SET NULL""",
     """CREATE INDEX IF NOT EXISTS document_chunks_row_idx
        ON document_chunks (row_id)""",
+    # the PDF page a chunk came from; databases made earlier may lack it
+    "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS page_number int",
 ]
 
 

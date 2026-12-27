@@ -1,11 +1,14 @@
 from typing import Optional
+from urllib.error import URLError
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from rag import find_folder, retrieve
+from rag import find_folder
 from redact import redact
+from reranker import reranker
+from retrieval import MAX_CANDIDATES, retrieve
 from row_count import count_rows
 from row_query import query_rows
 
@@ -28,7 +31,12 @@ class Scope(BaseModel):
 
 class SearchRequest(Scope):
     question: str
+    refinement: str = ""  # extra words to search for; scoring still uses the question
     limit: Optional[int] = Field(None, ge=1)  # best matches to return, with their neighbours
+    candidate_limit: Optional[int] = Field(None, ge=1)  # chunks to compare before choosing
+    exclude_chunk_ids: list[UUID] = Field([], max_length=2000)  # already seen in earlier rounds
+    include_neighbours: bool = True  # also return the chunk before and after each match
+    round: Optional[int] = Field(None, ge=1)  # the caller's own count, returned unchanged
 
 
 class CountRequest(Scope):
@@ -68,13 +76,61 @@ def rows(body: RowsRequest):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-# Matched chunks and their neighbours, for an AI assistant to answer from
+def as_source(chunk: dict) -> dict:
+    """One chunk as evidence: its text, where it came from and why it matched."""
+    is_match = "neighbour_of" not in chunk
+    return {
+        "source": chunk["display_name"],  # older clients read source and text
+        "text": redact(chunk["chunk_text"]),
+        "chunk_id": chunk["id"],
+        "file_id": chunk["file_id"],
+        "file_name": chunk["display_name"],
+        "folder_path": chunk["folder_path"],
+        "location": {
+            name: redact(value) if isinstance(value, str) else value
+            for name, value in chunk["location"].items()
+        },
+        "is_match": is_match,
+        "neighbour_of": chunk.get("neighbour_of"),
+        "score": chunk.get("score"),
+        "similarity": chunk.get("similarity"),
+        "found_by": chunk.get("found_by", []),
+        "duplicates": [
+            {"chunk_id": copy["id"], "file_id": copy["file_id"], "file_name": copy["display_name"]}
+            for copy in chunk.get("duplicates", [])
+        ],
+    }
+
+
+# The chunks that best match a question, for an AI assistant to answer from. The
+# assistant decides whether to search again, passing back the ids it already has.
 @router.post("/search")
 def search(body: SearchRequest):
-    _, rows = retrieve(body.question, body.resolve(), limit=body.limit)
+    try:
+        found = retrieve(
+            body.question, body.resolve(), body.limit, body.candidate_limit,
+            body.exclude_chunk_ids, body.refinement, body.include_neighbours,
+        )
+    except URLError as error:
+        raise HTTPException(
+            status_code=503, detail="The embedding model is not reachable. Is Ollama running?"
+        ) from error
     return {
-        "chunks": [
-            {"source": row["display_name"], "text": redact(row["chunk_text"])}
-            for row in rows
-        ]
+        "chunks": [as_source(chunk) for chunk in found["chunks"]],
+        "returned_chunk_ids": found["returned_ids"],
+        "candidate_count": found["candidate_count"],
+        "result_count": found["result_count"],
+        # other chunks exist in this scope; it does not mean they are relevant
+        "more_candidates_available": found["more_available"],
+        "retrieval": {
+            "round": body.round,
+            "ranking": "reranker" if found["reranked"] else "hybrid",
+            "reranker_model": reranker.model if found["reranked"] else None,
+            "fallback_reason": found["fallback_reason"] or None,
+            "limit": found["limit"],
+            "candidate_limit": found["candidate_limit"],
+            "max_candidate_limit": MAX_CANDIDATES,
+            "excluded_count": found["excluded_count"],
+            "folder_path": found["folder_path"],
+        },
     }
