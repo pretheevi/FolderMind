@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ellipsis } from 'lucide-react';
-import { formatDate, formatSize, nameOf } from './api';
+import { formatDate, formatSize, inProject, isProject, nameOf } from './api';
 import Bin from './Bin';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
@@ -13,6 +13,7 @@ import computer from './icons/computer.png';
 import folderIcon from './icons/folder.png';
 import folderNew from './icons/folder-new.png';
 import folderOpen from './icons/folder-pink.png';
+import projectIcon from './icons/github.png';
 import pasteIcon from './icons/paste.png';
 
 const STATUS = {
@@ -130,7 +131,7 @@ export default function Explorer({ files, activeId, onOpen }) {
           {type === 'folder' ? (
             <>
               <span aria-hidden="true" className={`expander ${open ? 'open' : ''}`} />
-              <PixelIcon icon={open ? folderOpen : folderIcon} size={20} />
+              <PixelIcon icon={isProject(item) ? projectIcon : open ? folderOpen : folderIcon} size={20} />
             </>
           ) : (
             <span className="pl-5 flex">
@@ -182,6 +183,7 @@ export default function Explorer({ files, activeId, onOpen }) {
     );
   };
 
+  const locked = inProject(target); // a project changes in its own folder
   const where = '/' + target.map((p) => p.name).join('/');
 
   return (
@@ -191,10 +193,11 @@ export default function Explorer({ files, activeId, onOpen }) {
         <h2 className="m-0 truncate text-sm font-medium">Explorer</h2>
       </div>
       <div className="shrink-0 p-1 flex flex-wrap items-center gap-1 border-b border-[var(--bevel-dark)]">
-        {clipboard && <IconButton icon={pasteIcon} label={`Paste into ${where}`} onClick={actions.paste} />}
-        <IconButton icon={folderNew} label={`New folder in ${where}`} onClick={actions.newFolder} />
-        <IconButton icon="upload" label={`Upload files to ${where}`} disabled={!!progress} onClick={actions.uploadFiles} />
-        <IconButton icon="folderUp" label={`Upload folder to ${where}`} disabled={!!progress} onClick={actions.uploadFolder} />
+        {clipboard && !locked && <IconButton icon={pasteIcon} label={`Paste into ${where}`} onClick={actions.paste} />}
+        <IconButton icon={folderNew} label={`New folder in ${where}`} disabled={locked} onClick={actions.newFolder} />
+        <IconButton icon="upload" label={`Upload files to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFiles} />
+        <IconButton icon="folderUp" label={`Upload folder to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFolder} />
+        <IconButton icon={projectIcon} label="Open a project folder" onClick={files.openProject} />
         <IconButton icon="refresh" label="Refresh" onClick={reload} />
       </div>
 
@@ -221,7 +224,7 @@ export default function Explorer({ files, activeId, onOpen }) {
       <Bin files={files} />
 
       <p aria-live="polite" className="status m-1 px-2 py-0.5 text-[11px] truncate text-[var(--text-2)]">
-        {progress || done || `Uploads go to ${where}`}
+        {progress || done || files.projectState(target) || `Uploads go to ${where}`}
       </p>
 
       <UploadInputs fileInput={fileInput} folderInput={folderInput} onPick={upload} />

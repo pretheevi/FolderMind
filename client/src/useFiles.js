@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, itemsPath, nameOf } from './api';
+import { api, describeProject, itemsPath, nameOf } from './api';
 
 const ROOT = 'root';
 const keyOf = (folderId) => folderId ?? ROOT;
@@ -25,9 +25,11 @@ export function livePath(listings, path) {
 export function useFiles(onChange) {
   const [listings, setListings] = useState({}); // folder id (or root) -> { folders, files, error }
   const [binned, setBinned] = useState({ items: [], error: '' });
+  const [projects, setProjects] = useState([]);
   const [clipboard, setClipboard] = useState(null); // { action, type, item }
   const [progress, setProgress] = useState('');
   const [done, setDone] = useState(''); // what just happened, shown for a while
+  const revisions = useRef(''); // of the projects, as last seen
   const watched = useRef({}); // window -> ids of the folders it shows
 
   const load = useCallback(async (folderId) => {
@@ -48,9 +50,23 @@ export function useFiles(onChange) {
     [],
   );
 
+  // true when a project has changed since the last call
+  const loadProjects = useCallback(async () => {
+    try {
+      const all = await api('/projects');
+      const now = all.map((p) => `${p.id} ${p.revision}`).join();
+      const changed = now !== revisions.current;
+      revisions.current = now;
+      setProjects(all);
+      return changed;
+    } catch {
+      return false; // the folder list shows that the server is not there
+    }
+  }, []);
+
   const reload = useCallback(
-    () => Promise.all([loadBin(), ...[...new Set([null, ...Object.values(watched.current).flat()])].map(load)]),
-    [load, loadBin],
+    () => Promise.all([loadBin(), loadProjects(), ...[...new Set([null, ...Object.values(watched.current).flat()])].map(load)]),
+    [load, loadBin, loadProjects],
   );
 
   // a window says which folders it shows, so that they stay up to date
@@ -71,6 +87,16 @@ export function useFiles(onChange) {
     const timer = setInterval(reload, 3000);
     return () => clearInterval(timer);
   }, [indexing, reload]);
+
+  // Project files are edited outside this app, so look for changes while it is visible
+  const following = projects.length > 0;
+  useEffect(() => {
+    if (!following) return undefined;
+    const timer = setInterval(async () => {
+      if (!document.hidden && (await loadProjects())) reload();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [following, loadProjects, reload]);
 
   // tabs show the latest name and status of their file
   useEffect(() => {
@@ -202,7 +228,33 @@ export function useFiles(onChange) {
     deleteForGood(`/bin/${item.id}`, `Delete "${item.name}"${item.type === 'folder' ? ' and everything in it' : ''} permanently?`);
   const emptyBin = () => deleteForGood('/bin', `Permanently delete everything in the Bin (${binned.items.length})?`);
 
+  const openProject = async () => {
+    const path = window.prompt(
+      'Full path of a project folder on this computer:\n(it stays where it is, and FolderMind follows its changes)',
+    )?.trim();
+    if (!path) return;
+    await run(async () => {
+      const { name } = await api('/projects', { method: 'POST', body: { path } });
+      setDone(`Opened the project "${name}"`);
+    });
+  };
+  const refreshProject = (item) => run(() => api(`/projects/${item.id}/refresh`, { method: 'POST' }));
+  const removeProject = (item) => {
+    if (!window.confirm(`Remove the project "${item.name}" from FolderMind?\nIts folder on your computer is not touched.`)) return;
+    run(async () => {
+      await api(`/projects/${item.id}`, { method: 'DELETE' });
+      onChange({ type: 'delete', id: item.id });
+      setDone(`Removed the project "${item.name}"`);
+    });
+  };
+  // the state of the project that a list of folders is in, or ''
+  const projectState = (path) => {
+    const project = projects.find((p) => p.id === path[0]?.project_id);
+    return project ? describeProject(project) : '';
+  };
+
   return {
+    openProject, refreshProject, removeProject, projectState,
     listings, binned, clipboard, setClipboard, progress, done, load, reload, watch,
     createFolder, upload, rename, remove, move, paste, copyPath, restore, deleteBinned, emptyBin,
   };

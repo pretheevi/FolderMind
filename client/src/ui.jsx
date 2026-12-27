@@ -15,7 +15,12 @@ const KINDS = [
   { ext: ['md'], icon: markdown },
   { ext: ['html'], icon: web },
   { ext: ['json', 'xml'], icon: script },
-  { ext: ['png', 'jpg', 'jpeg', 'gif', 'webp'], icon: image },
+  { ext: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg'], icon: image },
+  {
+    ext: ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'py', 'java', 'kt', 'cs', 'go', 'rs', 'rb', 'php', 'c', 'h', 'cpp', 'hpp',
+      'swift', 'sh', 'ps1', 'bat', 'sql', 'css', 'scss', 'less', 'vue', 'svelte', 'yml', 'yaml', 'toml', 'ini'],
+    icon: script,
+  },
 ];
 
 export const Message = ({ children, error }) => (

@@ -7,7 +7,9 @@ from pydantic import BaseModel
 from db.bin import Bin
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
+from db.projects import Projects
 from routes.bin import refuse_if_in_bin
+from routes.projects import refuse_if_in_project
 
 
 # ---------- Schemas ----------
@@ -37,12 +39,15 @@ router = APIRouter()
 @router.post("/")
 def create_folder(folder: FolderCreate, db: DB = Depends(get_db)):
     refuse_if_in_bin(db, folder.parent_id)
+    refuse_if_in_project(db, folder.parent_id)
     return FileFolderHandler(db).create_folder(folder.name, folder.parent_id)
 
 # 2. Rename a folder
 @router.patch("/{folder_id}/rename")
 def rename_folder(folder_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
     refuse_if_in_bin(db, folder_id)
+    if not Projects(db).get(folder_id):  # a project may have another name here than on disk
+        refuse_if_in_project(db, folder_id)
     row = FileFolderHandler(db).rename_folder(folder_id, body.name)
     return require_row(row, "Folder")
 
@@ -53,6 +58,8 @@ def move_folder(folder_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Cannot move a folder into itself")
     refuse_if_in_bin(db, folder_id)
     refuse_if_in_bin(db, body.target_folder_id)
+    refuse_if_in_project(db, folder_id)
+    refuse_if_in_project(db, body.target_folder_id)
     row = FileFolderHandler(db).move_folder(folder_id, body.target_folder_id)
     return require_row(row, "Folder")
 
@@ -61,5 +68,6 @@ def move_folder(folder_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
 def delete_folder(folder_id: UUID, db: DB = Depends(get_db)):
     folder = require_row(FileFolderHandler(db).get_folder(folder_id), "Folder")
     refuse_if_in_bin(db, folder_id)
+    refuse_if_in_project(db, folder_id)
     Bin(db).put_folder(folder)
     return {"status": "in the bin", "id": folder_id}

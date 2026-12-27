@@ -41,7 +41,7 @@ export default function MarkdownPreview({ file, target, source = false }) {
         if (err.name !== 'AbortError') setState({ text: null, error: err.message });
       });
     return () => controller.abort();
-  }, [file.id]);
+  }, [file.id, file.content_hash]);
 
   // go to the heading of a search result
   useEffect(() => {

@@ -121,7 +121,7 @@ class McpTools(DatabaseTest):
         tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
         self.assertEqual(set(tools), {"search_documents", "count_test_cases",
                                       "excel_sheet_report", "query_sheet_rows",
-                                      "document_outline", "read_document"})
+                                      "document_outline", "read_document", "list_projects"})
         schema = tools["search_documents"].inputSchema
         self.assertEqual(schema["required"], ["question"])
         self.assertLessEqual({"question", "folder_path", "limit", "candidate_limit",

@@ -93,7 +93,7 @@ function Table({ headers, rows, target }) {
 }
 
 export default function CsvPreview({ file, target }) {
-  const { text, error } = useFileText(file.id);
+  const { text, error } = useFileText(file);
   const read = useMemo(() => {
     if (text === null) return null;
     try {

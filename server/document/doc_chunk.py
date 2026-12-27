@@ -1,5 +1,7 @@
 import re
 
+from document.code_sections import is_code, is_definition
+
 
 class DocumentChunker:
     """Structure-aware + recursive chunking.
@@ -27,6 +29,9 @@ class DocumentChunker:
 
     def chunk_document(self, sections: list[str], filename: str) -> list[str]:
         sections = [s.strip() for s in sections if s.strip()]
+        if is_code(filename):
+            return [f"File: {filename}\n\n{chunk}"
+                    for section in sections for chunk in self._split_code(section)]
         return [
             f"File: {filename}\n\n{chunk}"
             for section in self._attach_lone_headings(sections)
@@ -62,6 +67,15 @@ class DocumentChunker:
             return self._split(section, size)
         body = "\n".join(lines[count:]).strip()
         return [f"{heading}\n{chunk}" for chunk in self._split(body, room)]
+
+    def _split_code(self, section: str) -> list[str]:
+        """Split a long function or class, repeating its first line on every chunk."""
+        if len(section) <= self.row_size:
+            return [section]
+        first, _, body = section.partition("\n")
+        if not body or len(first) > 200 or not is_definition(first):
+            return self._split(section, self.row_size)
+        return [f"{first}\n{chunk}" for chunk in self._split(body, self.row_size - len(first) - 1)]
 
     def _split(self, text: str, size: int) -> list[str]:
         """Pack the recursive pieces into chunks, overlapping whole sentences."""

@@ -87,7 +87,7 @@ class Bin:
         if item["old_path"] and (parent_id is None or self.holds(parent_id)):
             parent_id = self._folder_at(item["old_path"])
 
-        name = self._free_name(item["type"], item["name"], parent_id)
+        name = self.free_name(item["type"], item["name"], parent_id)
         if item["type"] == "file":
             self.db.execute("UPDATE files SET folder_id = %s, display_name = %s WHERE id = %s;",
                             (parent_id, name, item_id))
@@ -104,6 +104,7 @@ class Bin:
             row = self.db.execute(
                 """SELECT id FROM folders
                    WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s
+                     AND project_id IS NULL
                    ORDER BY created_at LIMIT 1;""",
                 (name, folder_id, BIN_ID),
             ).fetchone() or self.db.execute(
@@ -113,7 +114,7 @@ class Bin:
             folder_id = row["id"]
         return folder_id
 
-    def _free_name(self, kind: str, name: str, parent_id: UUID | None) -> str:
+    def free_name(self, kind: str, name: str, parent_id: UUID | None) -> str:
         """`name`, or "name (2)" when something else took it in the meantime."""
         table, column, parent = (("files", "display_name", "folder_id") if kind == "file"
                                  else ("folders", "name", "parent_id"))
@@ -142,7 +143,8 @@ class Bin:
                 SELECT f.id FROM folders f JOIN inside i ON f.parent_id = i.id
             )
             SELECT id, display_name, disk_path FROM files
-            WHERE id = %(id)s OR folder_id IN (SELECT id FROM inside);
+            WHERE (id = %(id)s OR folder_id IN (SELECT id FROM inside))
+              AND project_id IS NULL;  -- a project's files are the user's own
             """,
             {"id": item_id},
         ).fetchall()

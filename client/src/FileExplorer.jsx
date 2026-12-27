@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatDate, formatSize, nameOf } from './api';
+import { formatDate, formatSize, inProject, isProject, nameOf } from './api';
 import BinList from './BinList';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
@@ -12,10 +12,11 @@ import bin from './icons/recycle-bin.png';
 import computer from './icons/computer.png';
 import folderIcon from './icons/folder-pink.png';
 import folderNew from './icons/folder-new.png';
+import projectIcon from './icons/github.png';
 import pasteIcon from './icons/paste.png';
 
 const HOME = { path: [], bin: false };
-const STATUS = { indexing: 'Indexing', failed: 'Indexing failed' };
+const STATUS = { indexing: 'Indexing', failed: 'Indexing failed', skipped: 'Not searched' };
 
 // One big icon. A click selects it, and a double-click, a tap or Enter opens it.
 function Tile({ name, icon, title, note, selected, faded, dragging, onSelect, onOpen, onMenu }) {
@@ -100,7 +101,7 @@ export default function FileExplorer({ files, onOpenFile }) {
       key={item.id}
       name={nameOf(item)}
       title={type === 'file' ? `${nameOf(item)} · ${formatSize(item.size_bytes)} · ${formatDate(item.created_at)}` : nameOf(item)}
-      icon={type === 'folder' ? <PixelIcon icon={folderIcon} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
+      icon={type === 'folder' ? <PixelIcon icon={isProject(item) ? projectIcon : folderIcon} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
       note={STATUS[item.index_status]}
       selected={selectedId === item.id}
       faded={clipboard?.action === 'cut' && clipboard.item.id === item.id}
@@ -117,6 +118,7 @@ export default function FileExplorer({ files, onOpenFile }) {
     />
   );
 
+  const locked = inProject(path); // a project changes in its own folder
   const count = place.bin ? files.binned.items.length : listing ? listing.folders.length + listing.files.length : 0;
   const crumb = 'px-1.5 h-full max-w-48 truncate hover:bg-[var(--hover)] cursor-pointer';
 
@@ -150,10 +152,11 @@ export default function FileExplorer({ files, onOpenFile }) {
           </button>
         ) : (
           <>
-            {clipboard && <IconButton icon={pasteIcon} label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
-            <IconButton icon={folderNew} label="New folder" onClick={actions.newFolder} />
-            <IconButton icon="upload" label="Upload files" disabled={!!files.progress} onClick={actions.uploadFiles} />
-            <IconButton icon="folderUp" label="Upload folder" disabled={!!files.progress} onClick={actions.uploadFolder} />
+            {clipboard && !locked && <IconButton icon={pasteIcon} label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
+            <IconButton icon={folderNew} label="New folder" disabled={locked} onClick={actions.newFolder} />
+            <IconButton icon="upload" label="Upload files" disabled={locked || !!files.progress} onClick={actions.uploadFiles} />
+            <IconButton icon="folderUp" label="Upload folder" disabled={locked || !!files.progress} onClick={actions.uploadFolder} />
+            {!path.length && <IconButton icon={projectIcon} label="Open a project folder" onClick={files.openProject} />}
           </>
         )}
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />
@@ -161,7 +164,7 @@ export default function FileExplorer({ files, onOpenFile }) {
 
       <div
         onClick={() => setSelectedId(null)}
-        onContextMenu={place.bin ? undefined : openMenu}
+        onContextMenu={place.bin || locked ? undefined : openMenu}
         {...dropPlace(place.bin ? 'bin' : path, files)}
         className="sunken flex-1 min-h-0 mx-1 overflow-y-auto p-2"
       >
@@ -190,13 +193,13 @@ export default function FileExplorer({ files, onOpenFile }) {
                 />
               )}
             </ul>
-            {!count && path.length > 0 && <Message>This folder is empty. Right-click to add something.</Message>}
+            {!count && path.length > 0 && <Message>This folder is empty.{!locked && ' Right-click to add something.'}</Message>}
           </>
         )}
       </div>
 
       <p aria-live="polite" className="status m-1 px-2 py-0.5 text-[11px] truncate text-[var(--text-2)]">
-        {files.progress || files.done || `${count} ${count === 1 ? 'item' : 'items'}`}
+        {files.progress || files.done || files.projectState(place.bin ? [] : path) || `${count} ${count === 1 ? 'item' : 'items'}`}
       </p>
       <UploadInputs fileInput={fileInput} folderInput={folderInput} onPick={(picked) => files.upload(picked, path)} />
       <ItemMenu menu={menu} files={files} on={actions} />

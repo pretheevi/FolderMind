@@ -45,7 +45,28 @@ Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
 4. An assistant asks a question and answers from the returned text.
 
 Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
-`.xlsx`, including Postman collections.
+`.xlsx`, including Postman collections. In a project folder, code and any other
+text file too.
+
+### Project folders
+
+A project is a folder on your computer, such as a cloned repository, that FolderMind
+shows and searches **where it is**. Nothing is copied to `storage/`. When a file in it
+changes, by an editor, Git or an AI assistant, the app and search follow in a few seconds.
+
+- **Only changed text is embedded.** A file is read again when its size or time
+  changed, and indexed again when its contents changed. Code is split at its functions
+  and classes, and a chunk whose text is the same keeps its embedding. Changing one
+  function of six embedded 1 of 7 chunks. Moving a file embeds nothing; renaming it
+  embeds that file again, because the name is part of each chunk.
+- **FolderMind never changes the files.** In the app a project can be opened, searched
+  and copied from, but not edited. Removing it from FolderMind leaves the folder as it is.
+- **Left out:** `.git`, `node_modules`, Python environments, everything in `.gitignore`,
+  and files that usually hold secrets, such as `.env`, `*.pem` and `*.key`. A password
+  written in ordinary code is not left out.
+- **Shown but not searched:** lock files, minified files, images, logs, and text
+  files over 500 KB.
+- A project can have up to 5,000 files.
 
 ### What is stored
 
@@ -56,6 +77,7 @@ Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
+| `projects` | One per project folder: where it is, its state and its last update |
 | `bin_items` | One per deleted file or folder: its old folder, old path and when it was deleted |
 
 ### Server code
@@ -65,6 +87,7 @@ Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 | `main.py`, `mcp_server.py` | What you start: the API and the MCP server |
 | `routes/` | API endpoints |
 | `document/` | Reading, checking, cleaning and chunking files, and masking secrets |
+| `project/` | Listing a project folder, finding what changed, and watching it |
 | `search/` | Indexing, search, reranking, counting and row queries |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
@@ -172,6 +195,18 @@ same server.
 | `POST /bin/{id}/restore` | Put an item back where it was |
 | `DELETE /bin/{id}` | Delete one item for good |
 | `DELETE /bin` | Empty the Bin: delete everything in it for good |
+
+### Projects
+
+| Method and path | Does |
+|---|---|
+| `GET /projects` | All projects, their state and how much the last update embedded |
+| `POST /projects` | Open a folder: `{"path": "C:/code/my-app"}` |
+| `POST /projects/{id}/refresh` | Look for changes now |
+| `DELETE /projects/{id}` | Remove it from FolderMind; the folder on disk stays |
+
+Changing, moving or deleting anything inside a project gives a 409. A search result
+from a project has the real path in `disk_path`, so an assistant can edit that file.
 
 ### Preview
 
@@ -318,6 +353,8 @@ has the light and dark theme button.
 
 - **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
   paste, delete and copy path, in both apps. The folder tree also has a name filter.
+- **Projects:** the button with the cat opens a project folder by its path. The status
+  line shows whether it is up to date, and an open file follows its changes on disk.
 - **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
   over a taskbar button to bring that window up. Drop files or folders from your
   computer onto a folder to upload them.
@@ -337,6 +374,7 @@ has the light and dark theme button.
 - **PDF and Word preview:** a PDF opens in the browser's own viewer.
   A Word file is drawn in a locked frame that runs no scripts and loads nothing from
   other servers; the layout is close to Word's, not exact.
+- **Code and pictures:** any other text file is shown as plain text, and pictures as they are.
 - **CSV, JSON, XML, HTML and text preview:** CSV as a table, JSON (in colour) and XML
   on indented lines, HTML as a page in the same locked frame as Word. All but
   text can also be shown as their source.
@@ -358,6 +396,7 @@ An assistant can connect in two ways.
 | `document_outline` | What one document contains, to choose a part to read |
 | `read_document` | The full text of a document, or one part of it |
 | `excel_sheet_report` | Sheets, headers and columns of an Excel file |
+| `list_projects` | The project folders, where they are on disk and whether search is up to date |
 
 `search_documents` takes the same options as `/search`, except `folder_id` and
 `round`. Its description tells the assistant that:
@@ -523,11 +562,13 @@ run and not changed after it. Result on 27 December 2026:
 - Exact counting and row queries answer what search alone cannot.
 - Messy spreadsheets are cleaned without changing the original.
 - The preview shows the original and what the AI reads.
+- Project folders stay searchable as they change, and only changed text is embedded.
 
 ### Cons
 
 - **No login or permissions.** Anyone who can reach the server can read, change
-  and delete everything. Run it only on your own machine.
+  and delete everything, and open any folder of the computer it runs on as a project.
+  Run it only on your own machine; it answers only to `localhost` and `127.0.0.1`.
 - **Secrets are only partly hidden.** Search, count, row, reading and cleaned-preview
   responses mask labelled secrets. The original file, the database and the
   Original preview do not.
@@ -544,6 +585,7 @@ run and not changed after it. Result on 27 December 2026:
 - **Reranking makes each search slower,** and a score is a model's opinion, not
   proof that the text answers the question.
 - **Search quality is measured on a small set only:** 24 questions about made-up files.
+- **Search quality on code is not measured,** and the models were made for ordinary text.
 - Images, charts and scanned PDFs are not read.
 
 ## Data

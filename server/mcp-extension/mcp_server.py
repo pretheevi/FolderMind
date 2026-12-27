@@ -2,6 +2,7 @@ import json
 from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
+from db.projects import Projects
 from search.rag import file_scope, db_session, find_folder
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
@@ -38,6 +39,8 @@ def describe(chunk: dict) -> str:
         parts.append("keyword match")
     parts.append(f"{chunk['folder_path'].rstrip('/')}/{chunk['display_name']}")
     parts += [f"{name} {redact(str(value))}" for name, value in chunk["location"].items()]
+    if chunk["project_id"]:
+        parts.append(f"on disk {chunk['disk_path']}")
     copies = [copy["display_name"] for copy in chunk.get("duplicates", [])]
     if copies:
         parts.append(f"same text in {', '.join(copies)}")
@@ -67,7 +70,10 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
     limit is how many best matches to return (default 10).
     candidate_limit is how many chunks to compare first (default 25, at most 100);
     more finds more but is slower.
-    include_neighbours also returns the text just before and after each match."""
+    include_neighbours also returns the text just before and after each match.
+
+    Files of a project also show where they are on disk. Edit them there; the search
+    follows within a few seconds."""
     try:
         exclude = [UUID(chunk_id) for chunk_id in exclude_chunk_ids or []]
     except ValueError:
@@ -182,6 +188,19 @@ def read_document(file_name: str, folder_path: str = "", sheet: str = "", headin
                       max(0, offset), min(max(1, max_chars), MAX_CHARS))
     text = found.pop("text")
     return f"{json.dumps(found, ensure_ascii=False)}\n\n{text}"
+
+
+@mcp.tool()
+def list_projects() -> str:
+    """List the project folders FolderMind follows: their folder on disk, how many files
+    they have and whether all changes are searchable yet (waiting is 0). Search one with
+    folder_path="/<name>". Files are edited in the folder on disk, not here."""
+    with db_session() as cur:
+        projects = Projects(cur).all()
+    return json.dumps([
+        {name: project[name] for name in ("name", "root", "status", "error", "files", "searchable", "waiting")}
+        for project in projects
+    ], ensure_ascii=False)
 
 
 if __name__ == "__main__":

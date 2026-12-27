@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import CsvPreview from './CsvPreview';
 import { indentJson, indentXml } from './format';
+import { fileUrl } from './api';
 import HtmlPreview from './HtmlPreview';
 import JsonText from './JsonText';
 import OriginalPreview from './OriginalPreview';
@@ -56,9 +57,25 @@ const VIEWS = {
   ],
 };
 
-// A file in the view that suits its type
+const picture = [{
+  id: 'picture',
+  show: (file) => (
+    <div className="h-full overflow-auto grid place-items-center p-6">
+      <img key={file.content_hash} src={`${fileUrl(file.id)}?v=${file.content_hash}`} alt={file.display_name} className="max-w-full" />
+    </div>
+  ),
+}];
+for (const ext of ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg']) VIEWS[ext] = picture;
+
+const LARGEST_TEXT = 2 * 1024 * 1024;
+// these load once, so a new version on disk needs a new preview
+const LOADED_ONCE = ['xlsx', 'pdf', 'docx'];
+
+// A file in the view that suits its type. Any other type, such as code, is shown as text.
 export default function Preview({ file, target }) {
-  const views = VIEWS[file.display_name.split('.').pop().toLowerCase()];
+  const ext = file.display_name.split('.').pop().toLowerCase();
+  const views = VIEWS[ext] ?? VIEWS.txt;
+  const version = LOADED_ONCE.includes(ext) ? file.content_hash : '';
   const [chosen, setChosen] = useState(null);
   const [seen, setSeen] = useState(() => new Set()); // load a view only when asked for
   const [reached, setReached] = useState(target);
@@ -66,7 +83,7 @@ export default function Preview({ file, target }) {
     setReached(target);
     setChosen(null); // the first view is the one that can go there
   }
-  if (!views) return note('No preview yet for this kind of file.');
+  if (views === VIEWS.txt && file.size_bytes > LARGEST_TEXT) return note('This file is too large to preview.');
   const view = views.some((v) => v.id === chosen) ? chosen : views[0].id;
 
   return (
@@ -91,7 +108,7 @@ export default function Preview({ file, target }) {
         </div>
       )}
       {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
-        <div key={v.id} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
+        <div key={`${v.id} ${version}`} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
           <Suspense fallback={note('Loading…')}>{v.show(file, target)}</Suspense>
         </div>
       ))}

@@ -86,6 +86,8 @@ def as_source(chunk: dict) -> dict:
         "file_id": chunk["file_id"],
         "file_name": chunk["display_name"],
         "folder_path": chunk["folder_path"],
+        # the real file, for an assistant that can edit it; only in projects
+        "disk_path": chunk["disk_path"] if chunk["project_id"] else None,
         "location": {
             name: redact(value) if isinstance(value, str) else value
             for name, value in chunk["location"].items()

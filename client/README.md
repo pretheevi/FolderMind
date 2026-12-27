@@ -27,7 +27,7 @@ requests from this address only.
 | `RagApp.jsx` | FolderMind RAG: folder tree, open files and search |
 | `FileExplorer.jsx` | File Explorer: one folder at a time, with big icons |
 | `BinApp.jsx` | Bin: deleted files in a window of their own |
-| `useFiles.js` | Folders, files and the Bin, and every change to them. Both apps share it |
+| `useFiles.js` | Folders, files, projects and the Bin, and every change to them. Both apps share it |
 | `useTabs.js` | The open files |
 | `Explorer.jsx`, `Bin.jsx` | Folder tree and Bin in FolderMind RAG |
 | `Preview.jsx` | Which preview each file type gets |

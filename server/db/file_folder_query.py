@@ -138,7 +138,8 @@ class FileFolderHandler:
             ids,
         )
         # a copy has chunks only if the original had finished indexing
-        status = "ready" if original.get("index_status") == "ready" else "failed"
+        status = original.get("index_status")
+        status = status if status in ("ready", "skipped") else "failed"
         return self.db.execute(
             "UPDATE files SET index_status = %s WHERE id = %s RETURNING *;",
             (status, new_file_id),

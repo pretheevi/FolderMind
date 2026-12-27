@@ -62,7 +62,7 @@ KEYWORD_SQL = """
 """
 CHUNK_SQL = """
     SELECT dc.id, dc.file_id, dc.chunk_index, dc.chunk_text, dc.page_number,
-           f.display_name, f.disk_path, f.folder_id,
+           f.display_name, f.disk_path, f.folder_id, f.project_id,
            s.name AS sheet_name, r.row_number
     FROM document_chunks dc
     JOIN files f ON f.id = dc.file_id

@@ -81,9 +81,32 @@ def save_sheets(cur, file_id: UUID, sheets: list[dict]) -> list[int]:
     return row_ids
 
 
+STAMP_SQL = """
+    UPDATE files SET index_status = %(status)s,
+           content_hash = COALESCE(%(content_hash)s, content_hash),
+           size_bytes = COALESCE(%(size_bytes)s, size_bytes),
+           mtime_ns = COALESCE(%(mtime_ns)s, mtime_ns)
+    WHERE id = %(id)s;
+"""
+NO_STAMP = {"content_hash": None, "size_bytes": None, "mtime_ns": None}
+
+
+def save_without_chunks(file_id: UUID, status: str, stamp: dict) -> None:
+    """For a project file with nothing to search. It is not tried again until it changes."""
+    with db_session() as cur:
+        cur.execute("DELETE FROM document_chunks WHERE file_id = %s;", (file_id,))
+        cur.execute("DELETE FROM sheets WHERE file_id = %s;", (file_id,))
+        cur.execute(STAMP_SQL, {**stamp, "status": status, "id": file_id})
+
+
 def index_file(file_id: UUID, filename: str, sections: list[str],
-               sheets: list[dict] | None = None, pages: list[int] | None = None):
-    """`pages` holds the page number of each section of a PDF."""
+               sheets: list[dict] | None = None, pages: list[int] | None = None,
+               stamp: dict | None = None) -> tuple[int, int]:
+    """Save the chunks of a file, in place of any it had. Only text that none of
+    those had is embedded. Returns the number of chunks, and how many were embedded.
+
+    `pages` holds the page number of each section of a PDF. `stamp` tells what a
+    project file was when it was read."""
     started = time.perf_counter()
     # spreadsheets and PDFs are chunked section by section, so each chunk knows
     # its row or page
@@ -98,35 +121,43 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
             sources += [position] * len(parts)
     if not chunks:
         set_status(file_id, "failed")
-        return
+        return 0, 0
+
+    with db_session() as cur:
+        vectors = {row["chunk_text"]: row["embedding"] for row in cur.execute(
+            "SELECT chunk_text, embedding FROM document_chunks WHERE file_id = %s;",
+            (file_id,)).fetchall() if row["embedding"] is not None}
+    new = [text for text in dict.fromkeys(chunks) if text not in vectors]
 
     logger.info(
-        "%s: %d chunks to embed | chunking took %.2fs",
+        "%s: %d of %d chunks to embed | chunking took %.2fs",
         filename,
+        len(new),
         len(chunks),
         time.perf_counter() - started,
     )
-    embeddings = []
-    for start in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
-        batch = chunks[start : start + EMBEDDING_BATCH_SIZE]
+    for start in range(0, len(new), EMBEDDING_BATCH_SIZE):
+        batch = new[start : start + EMBEDDING_BATCH_SIZE]
         batch_started = time.perf_counter()
-        vectors = embed_texts(batch, "search_document: ")
-        embeddings.extend(vectors)
+        embedded = embed_texts(batch, "search_document: ")
+        vectors.update(zip(batch, embedded))
         logger.info(
             "%s: embedded %d/%d | batch %.2fs | total %.1fs | size=%d | first values=%s",
             filename,
-            len(embeddings),
-            len(chunks),
+            start + len(batch),
+            len(new),
             time.perf_counter() - batch_started,
             time.perf_counter() - started,
-            len(vectors[0]),
-            [round(value, 4) for value in vectors[0][:5]],
+            len(embedded[0]),
+            [round(value, 4) for value in embedded[0][:5]],
         )
 
     save_started = time.perf_counter()
     with db_session() as cur:
+        cur.execute("DELETE FROM document_chunks WHERE file_id = %s;", (file_id,))
+        cur.execute("DELETE FROM sheets WHERE file_id = %s;", (file_id,))
         row_ids = save_sheets(cur, file_id, sheets) if sheets is not None else []
-        for idx, (text_chunk, embedding) in enumerate(zip(chunks, embeddings)):
+        for idx, text_chunk in enumerate(chunks):
             source = sources[idx]
             cur.execute(
                 """
@@ -134,12 +165,12 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
                     (file_id, chunk_index, chunk_text, embedding, row_id, page_number)
                 VALUES (%s, %s, %s, %s, %s, %s);
                 """,
-                (file_id, idx, text_chunk, embedding,
+                (file_id, idx, text_chunk, vectors[text_chunk],
                  row_ids[source] if sheets is not None else None,
                  pages[source] if pages is not None else None),
             )
         # same transaction, so "ready" always means the chunks are saved
-        cur.execute("UPDATE files SET index_status = 'ready' WHERE id = %s;", (file_id,))
+        cur.execute(STAMP_SQL, {**(stamp or NO_STAMP), "status": "ready", "id": file_id})
     logger.info(
         "%s: saved %d chunks to database | save %.2fs | total %.1fs",
         filename,
@@ -147,6 +178,7 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
         time.perf_counter() - save_started,
         time.perf_counter() - started,
     )
+    return len(chunks), len(new)
 
 
 def find_folder(path: str) -> UUID | None:

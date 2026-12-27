@@ -28,6 +28,9 @@ server/**/storage/
 server/**/temporary/
 server/chunk_report.txt
 
+# Repositories cloned for use in FolderMind
+/projects/
+
 # Editors and OS
 **/.vscode/*
 !**/.vscode/extensions.json

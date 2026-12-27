@@ -29,6 +29,28 @@ STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_files_folder ON files (folder_id)",
+    # a folder on this computer that is shown and searched where it is. Everything
+    # in it has its project_id, so removing the project removes all of that.
+    """
+    CREATE TABLE IF NOT EXISTS projects (
+        folder_id   uuid PRIMARY KEY REFERENCES folders(id) ON DELETE CASCADE,
+        root        text NOT NULL UNIQUE,
+        status      text NOT NULL DEFAULT 'indexing',
+        error       text,
+        revision    int NOT NULL DEFAULT 0,
+        last_update jsonb,
+        created_at  timestamptz NOT NULL DEFAULT now()
+    )
+    """,
+    """ALTER TABLE folders ADD COLUMN IF NOT EXISTS project_id uuid
+       REFERENCES projects(folder_id) ON DELETE CASCADE""",
+    """ALTER TABLE files ADD COLUMN IF NOT EXISTS project_id uuid
+       REFERENCES projects(folder_id) ON DELETE CASCADE""",
+    "CREATE INDEX IF NOT EXISTS idx_folders_project ON folders (project_id)",
+    "CREATE INDEX IF NOT EXISTS idx_files_project ON files (project_id)",
+    # what a project file was when it was last indexed; both are empty until then
+    "ALTER TABLE files ADD COLUMN IF NOT EXISTS content_hash text",
+    "ALTER TABLE files ADD COLUMN IF NOT EXISTS mtime_ns bigint",
     # no index on the embeddings: search compares every chunk, to miss nothing
     """
     CREATE TABLE IF NOT EXISTS document_chunks (
@@ -41,12 +63,13 @@ STATEMENTS = [
     )
     """,
     "ALTER TABLE files ADD COLUMN IF NOT EXISTS index_status TEXT",
-    # Indexing runs inside the server, so a restart ends any unfinished job.
+    # Indexing runs inside the server, so a restart ends any unfinished job. Project
+    # files are left as they are, because the watcher goes on with them.
     """
     UPDATE files f SET index_status =
         CASE WHEN EXISTS (SELECT 1 FROM document_chunks c WHERE c.file_id = f.id)
              THEN 'ready' ELSE 'failed' END
-    WHERE f.index_status IS NULL OR f.index_status = 'indexing'
+    WHERE (f.index_status IS NULL OR f.index_status = 'indexing') AND f.project_id IS NULL
     """,
     "ALTER TABLE files ALTER COLUMN index_status SET DEFAULT 'indexing'",
     # for keyword search, and for fetching neighbouring chunks

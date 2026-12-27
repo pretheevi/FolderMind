@@ -42,7 +42,8 @@ export function useTabs() {
       const { file } = change;
       const stale = tabs.some(
         (t) => t.file.id === file.id &&
-          (t.file.display_name !== file.display_name || t.file.index_status !== file.index_status),
+          (t.file.display_name !== file.display_name || t.file.index_status !== file.index_status ||
+            t.file.content_hash !== file.content_hash),
       );
       return stale ? { activeId, tabs: tabs.map((t) => (t.file.id === file.id ? { ...t, file } : t)) } : view;
     });

@@ -13,6 +13,8 @@ SHEET_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 DOCUMENT_REL_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 PACKAGE_REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
+from document.code_sections import split_code
+
 HEADING = re.compile(r"#{1,6} [^\n]*")
 
 
@@ -126,11 +128,13 @@ class DocLoader:
             ".xlsx": self._load_xlsx,
         }
 
-        loader = loaders.get(extension)
-        if loader is None:
-            raise ValueError(f"Unsupported file extension: {extension}")
-
-        return [section.strip() for section in loader() if section.strip()]
+        try:
+            sections = loaders.get(extension, self._load_code)()
+        except ValueError:
+            if extension not in {".csv", ".json", ".xml"}:
+                raise
+            sections = self._load_code()  # such as a JSON file with comments, in a project
+        return [section.strip() for section in sections if section.strip()]
 
     def load_pages(self) -> tuple[list[str], list[int]]:
         """The pages of a PDF that have text, and their page numbers."""
@@ -140,6 +144,12 @@ class DocLoader:
 
     def _load_text(self) -> list[str]:
         return [Path(self.file_path).read_text(encoding="utf-8-sig")]
+
+    def _load_code(self) -> list[str]:
+        try:
+            return split_code(self._load_text()[0])
+        except UnicodeDecodeError as error:
+            raise ValueError("This file is not text.") from error
 
     def _load_markdown(self) -> list[str]:
         sections, lines, in_code = [], [], False

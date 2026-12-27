@@ -18,12 +18,22 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
 
 export const fileUrl = (fileId) => `${API_URL}/files/${fileId}/content`;
 export const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}` : '/items');
+export const inProject = (path) => path.some((folder) => folder.project_id);
+export const isProject = (item) => !!item.project_id && item.project_id === item.id;
 export const nameOf = (item) => item.name ?? item.display_name;
 
 export function formatSize(bytes) {
   if (!bytes) return '';
   if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// What a project is doing, in one line
+export function describeProject({ name, status, error, files, waiting, last_update: last }) {
+  if (error) return `${name}: ${error}`;
+  if (status === 'indexing') return `${name}: reading, ${waiting} of ${files} files left`;
+  const count = last?.chunks ? ` · last change: ${last.embedded} of ${last.chunks} parts embedded` : '';
+  return `${name} is up to date · ${files} files${count}`;
 }
 
 export const formatDate = (value) =>

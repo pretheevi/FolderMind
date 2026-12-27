@@ -9,7 +9,7 @@ const Plain = ({ text, start, end }) => text.slice(start, end);
 // A file as text, after `format` has laid it out. The passage of a search result
 // is marked. `Text` draws a part of it, such as in colour.
 export default function TextPreview({ file, target, format = asIs, Text = Plain }) {
-  const { text, error } = useFileText(file.id);
+  const { text, error } = useFileText(file);
   const mark = useRef(null);
   const shown = useMemo(() => text && format(text), [text, format]);
   const found = useMemo(() => {
@@ -25,6 +25,7 @@ export default function TextPreview({ file, target, format = asIs, Text = Plain 
 
   if (error) return <Message error>{error}</Message>;
   if (text === null) return <Message>Loading…</Message>;
+  if (text.includes('\0')) return <Message>This file is not text, so it has no preview.</Message>;
   const [start, end] = found ?? [shown.length, shown.length];
 
   return (

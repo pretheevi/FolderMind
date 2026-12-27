@@ -5,18 +5,22 @@ from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
 from db.migrate import migrate
+from project import watcher
 from search.reranker import reranker
-from routes import bin, files, folders, preview, search
+from routes import bin, files, folders, preview, projects, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     migrate()
     # in the background, so the server answers while the model loads
     threading.Thread(target=reranker.warm_up, daemon=True).start()
+    watcher.start()
     yield
+    watcher.stop()
 
 
 class InitializeServerAndDatabase:
@@ -36,6 +40,11 @@ class InitializeServerAndDatabase:
             allow_headers=["*"],
         )
 
+        # The server can read folders on this computer, so a website must not reach it
+        # by pointing its own name at this address
+        self.app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
     def register_routes(self):
         # 1. List folders & files inside a folder (or root if folder_id is omitted)
         @self.api.get("/items")
@@ -52,7 +61,10 @@ class InitializeServerAndDatabase:
         # 4. Deleted files and folders
         self.api.include_router(prefix="/bin", router=bin.router)
 
-        # 5. Search, used by AI assistants
+        # 5. Project folders on this computer
+        self.api.include_router(prefix="/projects", router=projects.router)
+
+        # 6. Search, used by AI assistants
         self.api.include_router(search.router)
 
         self.app.include_router(self.api)

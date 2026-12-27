@@ -15,6 +15,7 @@ from document.sheet_formatter import format_workbook, row_section
 from db.bin import Bin
 from db.file_folder_query import FileFolderHandler
 from routes.bin import refuse_if_in_bin
+from routes.projects import refuse_if_in_project
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
@@ -42,6 +43,18 @@ def get_live_file(file_id: UUID, db: DB):
     return file
 
 
+def get_own_file(file_id: UUID, db: DB):
+    """A live file that FolderMind may change, so not one of a project."""
+    file = get_live_file(file_id, db)
+    refuse_if_in_project(db, file["project_id"])
+    return file
+
+
+def refuse_target(db: DB, folder_id: UUID | None) -> None:
+    refuse_if_in_bin(db, folder_id)
+    refuse_if_in_project(db, folder_id)
+
+
 def storage_path(file_id: UUID, filename: str) -> str:
     return f"storage/{file_id}{os.path.splitext(filename)[1]}"
 
@@ -54,7 +67,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
-    refuse_if_in_bin(db, folder_id)
+    refuse_target(db, folder_id)
     file_id = uuid4()
     # keep only the last part, in case a client sends "Folder/Sub/file.txt"
     filename = os.path.basename((file.filename or "").replace("\\", "/")) or "untitled"
@@ -183,7 +196,7 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/rename")
 def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
-    get_live_file(file_id, db)
+    get_own_file(file_id, db)
     row = FileFolderHandler(db).rename_file(file_id, body.name)
     return require_row(row, "File")
 
@@ -191,8 +204,8 @@ def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/move")
 def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
-    get_live_file(file_id, db)
-    refuse_if_in_bin(db, body.target_folder_id)
+    get_own_file(file_id, db)
+    refuse_target(db, body.target_folder_id)
     row = FileFolderHandler(db).move_file(file_id, body.target_folder_id)
     return require_row(row, "File")
 
@@ -202,7 +215,7 @@ def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
 def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     handler = FileFolderHandler(db)
     original = get_live_file(file_id, db)
-    refuse_if_in_bin(db, body.target_folder_id)
+    refuse_target(db, body.target_folder_id)
 
     new_id = uuid4()
     file_extension = os.path.splitext(original["disk_path"])[1]
@@ -222,5 +235,5 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
 # Move a file to the Bin. DELETE /bin/{id} deletes it for good.
 @router.delete("/{file_id}")
 def delete_file(file_id: UUID, db: DB = Depends(get_db)):
-    Bin(db).put_file(get_live_file(file_id, db))
+    Bin(db).put_file(get_own_file(file_id, db))
     return {"status": "in the bin", "id": file_id}

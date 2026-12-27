@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { fileUrl } from './api';
 
-// The text of a stored file: null until it has loaded
-export function useFileText(fileId) {
+// The text of a stored file: null until it has loaded. A project file that changes on
+// disk is loaded again; until then the old text stays.
+export function useFileText({ id: fileId, content_hash: version }) {
   const [state, setState] = useState({ text: null, error: '' });
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function useFileText(fileId) {
         if (!controller.signal.aborted) setState({ text: null, error: err.message });
       });
     return () => controller.abort();
-  }, [fileId]);
+  }, [fileId, version]);
 
   return state;
 }
