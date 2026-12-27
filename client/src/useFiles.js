@@ -102,15 +102,16 @@ export function useFiles(onChange) {
     return run(() => api('/folders/', { method: 'POST', body: { name, parent_id: target.at(-1)?.id ?? null } }));
   };
 
-  const upload = (picked, target) =>
-    run(async () => {
+  const upload = async (picked, target) => {
+    if (!picked.length) return;
+    await run(async () => {
       const made = new Map(); // "parent/name" -> folder id
       const failed = [];
       try {
         for (const [index, file] of picked.entries()) {
           setProgress(`Uploading ${index + 1} of ${picked.length}…`);
           // empty for single files, "Folder/Sub/file.txt" for a folder upload
-          const dirs = file.webkitRelativePath.split('/').slice(0, -1);
+          const dirs = file.folders ?? file.webkitRelativePath.split('/').slice(0, -1);
           let parentId = target.at(-1)?.id ?? null;
           for (const name of dirs) {
             const key = `${parentId}/${name}`;
@@ -137,6 +138,7 @@ export function useFiles(onChange) {
       }
       if (failed.length) throw new Error(`Not uploaded:\n${failed.join('\n')}`);
     });
+  };
 
   const rename = ({ type, item }) => {
     const name = window.prompt(`Rename ${type}:`, nameOf(item))?.trim();
@@ -153,22 +155,26 @@ export function useFiles(onChange) {
       setDone(`Moved "${nameOf(item)}" to the Bin`);
     });
 
-  const paste = async (target) => {
-    const { action, type, item } = clipboard;
+  const move = async ({ type, item }, target) => {
     if (type === 'folder' && target.some((p) => p.id === item.id)) {
       window.alert("A folder can't be moved into itself.");
       return;
     }
-    const body = { target_folder_id: target.at(-1)?.id ?? null };
     await run(async () => {
-      if (action === 'copy') {
-        await api(`/files/${item.id}/copy`, { method: 'POST', body });
-      } else {
-        await api(`/${type}s/${item.id}/move`, { method: 'PATCH', body });
-        onChange({ type: 'move', id: item.id, path: target });
-        setClipboard(null);
-      }
+      await api(`/${type}s/${item.id}/move`, { method: 'PATCH', body: { target_folder_id: target.at(-1)?.id ?? null } });
+      onChange({ type: 'move', id: item.id, path: target });
+      if (clipboard?.item.id === item.id) setClipboard(null);
+      setDone(`Moved "${nameOf(item)}" to /${target.map((p) => p.name).join('/')}`);
     });
+  };
+
+  const paste = async (target) => {
+    const { action, item } = clipboard;
+    if (action === 'cut') await move(clipboard, target);
+    else {
+      const body = { target_folder_id: target.at(-1)?.id ?? null };
+      await run(() => api(`/files/${item.id}/copy`, { method: 'POST', body }));
+    }
   };
 
   // Paste this into a question to limit the search to one folder
@@ -198,6 +204,6 @@ export function useFiles(onChange) {
 
   return {
     listings, binned, clipboard, setClipboard, progress, done, load, reload, watch,
-    createFolder, upload, rename, remove, paste, copyPath, restore, deleteBinned, emptyBin,
+    createFolder, upload, rename, remove, move, paste, copyPath, restore, deleteBinned, emptyBin,
   };
 }

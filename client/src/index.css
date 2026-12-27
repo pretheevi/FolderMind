@@ -265,6 +265,17 @@ section.window:focus-visible {
   outline: none;
 }
 
+/* a folder or the Bin that would receive the dragged file */
+[data-drop] {
+  background: var(--selected);
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+[data-dragged] {
+  opacity: 0.45;
+}
+
 /* a frame keeps clicks to itself, so the first one would not bring its window up */
 .app-window:not(.active) iframe,
 .dragging iframe {

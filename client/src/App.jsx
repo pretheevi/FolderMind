@@ -2,6 +2,7 @@ import { useState } from 'react';
 import AppWindow from './AppWindow';
 import BinApp from './BinApp';
 import { DesktopIcons, Taskbar } from './Desktop';
+import { dropPlace } from './dragDrop';
 import FileExplorer from './FileExplorer';
 import PixelIcon from './PixelIcon';
 import RagApp from './RagApp';
@@ -72,7 +73,7 @@ export default function App() {
     <div className="desktop h-dvh flex flex-col">
       {/* clip, not hidden: focus in a window partly off the desktop must not scroll it */}
       <main className="relative isolate flex-1 min-h-0 overflow-clip">
-        <DesktopIcons apps={APPS} counts={{ bin: files.binned.items.length }} covered={isCovered(0)} onOpen={show} />
+        <DesktopIcons apps={APPS} counts={{ bin: files.binned.items.length }} drops={{ bin: dropPlace('bin', files) }} covered={isCovered(0)} onOpen={show} />
         {open.map(({ id, title, icon, size, turn, minimized, maximized }) => (
           <AppWindow
             key={id}

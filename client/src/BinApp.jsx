@@ -1,4 +1,5 @@
 import BinList from './BinList';
+import { dropPlace } from './dragDrop';
 import PixelIcon from './PixelIcon';
 import { IconButton } from './ui';
 
@@ -13,7 +14,7 @@ export default function BinApp({ files }) {
         </button>
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />
       </div>
-      <div className="sunken flex-1 min-h-0 mx-1 overflow-y-auto py-1 text-[13px]">
+      <div {...dropPlace('bin', files)} className="sunken flex-1 min-h-0 mx-1 overflow-y-auto py-1 text-[13px]">
         <BinList files={files} />
       </div>
       <p aria-live="polite" className="status m-1 px-2 py-0.5 text-[11px] truncate text-[var(--text-2)]">

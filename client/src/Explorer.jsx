@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { formatDate, formatSize, nameOf } from './api';
 import Bin from './Bin';
+import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
 import PixelIcon from './PixelIcon';
 import { FileIcon, IconButton } from './ui';
@@ -94,8 +95,15 @@ export default function Explorer({ files, activeId, onOpen }) {
     const details = type === 'file' ? ` · ${formatSize(item.size_bytes)} · ${formatDate(item.created_at)}` : '';
 
     return (
-      <div key={item.id} role="treeitem" aria-expanded={type === 'folder' ? open : undefined}>
+      // a drop on anything inside a folder goes into that folder
+      <div
+        key={item.id}
+        role="treeitem"
+        aria-expanded={type === 'folder' ? open : undefined}
+        {...(type === 'folder' && dropPlace([...path, item], files))}
+      >
         <div
+          {...dragItem({ type, item, path })}
           tabIndex={0}
           title={`${nameOf(item)}${details}`}
           onClick={(e) => {
@@ -164,12 +172,12 @@ export default function Explorer({ files, activeId, onOpen }) {
     if (!listing) return note('Loading…');
     if (listing.error) return note(listing.error, true);
     const folders = needle ? listing.folders.filter((f) => matches(f) || holdsMatch(f.id)) : listing.folders;
-    const files = needle ? listing.files.filter(matches) : listing.files;
-    if (!folders.length && !files.length) return note(needle ? 'No match' : 'Empty');
+    const shown = needle ? listing.files.filter(matches) : listing.files;
+    if (!folders.length && !shown.length) return note(needle ? 'No match' : 'Empty');
     return (
       <>
         {folders.map((f) => renderRow('folder', f, path))}
-        {files.map((f) => renderRow('file', f, path))}
+        {shown.map((f) => renderRow('file', f, path))}
       </>
     );
   };
@@ -204,6 +212,7 @@ export default function Explorer({ files, activeId, onOpen }) {
         aria-label="Files"
         onClick={() => setSelected(null)}
         onContextMenu={showMenu}
+        {...dropPlace([], files)}
         className="sunken flex-1 min-h-0 mx-1 overflow-y-auto pt-1 pb-6"
       >
         {renderChildren(null, [])}

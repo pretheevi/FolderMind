@@ -22,6 +22,7 @@ requests from this address only.
 |---|---|
 | `App.jsx` | The desktop: which apps exist and which are open, minimized, maximized or on top |
 | `Desktop.jsx`, `AppWindow.jsx` | Desktop icons and taskbar; the frame of an app, which moves and resizes it |
+| `dragDrop.js` | Dragging files to folders and the Bin, and from the computer |
 | `drag.js` | Follows the pointer while a window or panel is moved or resized |
 | `RagApp.jsx` | FolderMind RAG: folder tree, open files and search |
 | `FileExplorer.jsx` | File Explorer: one folder at a time, with big icons |

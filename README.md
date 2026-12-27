@@ -318,6 +318,9 @@ has the light and dark theme button.
 
 - **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
   paste, delete and copy path, in both apps. The folder tree also has a name filter.
+- **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
+  over a taskbar button to bring that window up. Drop files or folders from your
+  computer onto a folder to upload them.
 - **Search:** lists the passages that best answer a question, each marked as a strong
   match, a possible match or "not sure". Click one to open the file at that heading
   (Markdown, Word, HTML), page (PDF), row (Excel, CSV) or passage (text, JSON, XML).

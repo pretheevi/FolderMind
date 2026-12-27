@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatSize, nameOf } from './api';
 import BinList from './BinList';
+import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
 import PixelIcon from './PixelIcon';
 import { FileIcon, IconButton, Message } from './ui';
@@ -17,10 +18,11 @@ const HOME = { path: [], bin: false };
 const STATUS = { indexing: 'Indexing', failed: 'Indexing failed' };
 
 // One big icon. A click selects it, and a double-click, a tap or Enter opens it.
-function Tile({ name, icon, title, note, selected, faded, onSelect, onOpen, onMenu }) {
+function Tile({ name, icon, title, note, selected, faded, dragging, onSelect, onOpen, onMenu }) {
   return (
     <li>
       <button
+        {...dragging}
         type="button"
         title={title}
         aria-pressed={selected}
@@ -102,6 +104,10 @@ export default function FileExplorer({ files, onOpenFile }) {
       note={STATUS[item.index_status]}
       selected={selectedId === item.id}
       faded={clipboard?.action === 'cut' && clipboard.item.id === item.id}
+      dragging={{
+        ...dragItem({ type, item, path }),
+        ...(type === 'folder' && dropPlace([...path, item], files)),
+      }}
       onSelect={() => setSelectedId(item.id)}
       onOpen={() => open({ type, item })}
       onMenu={(e) => {
@@ -125,14 +131,14 @@ export default function FileExplorer({ files, onOpenFile }) {
           onClick={() => go({ path: place.bin ? [] : path.slice(0, -1), bin: false })}
         />
         <nav aria-label="Folder path" className="sunken h-7 min-w-48 flex-1 flex items-center overflow-x-auto text-[13px] whitespace-nowrap">
-          <button type="button" onClick={() => go(HOME)} className={`${crumb} shrink-0 flex items-center gap-1.5`}>
+          <button type="button" onClick={() => go(HOME)} {...dropPlace([], files)} className={`${crumb} shrink-0 flex items-center gap-1.5`}>
             <PixelIcon icon={computer} /> My files
           </button>
           {place.bin && <span className="px-1.5">› Bin</span>}
           {!place.bin && path.map((folder, i) => (
             <span key={folder.id} className="h-full flex items-center">
               ›
-              <button type="button" onClick={() => go({ path: path.slice(0, i + 1), bin: false })} className={crumb}>
+              <button type="button" onClick={() => go({ path: path.slice(0, i + 1), bin: false })} {...dropPlace(path.slice(0, i + 1), files)} className={crumb}>
                 {folder.name}
               </button>
             </span>
@@ -156,6 +162,7 @@ export default function FileExplorer({ files, onOpenFile }) {
       <div
         onClick={() => setSelectedId(null)}
         onContextMenu={place.bin ? undefined : openMenu}
+        {...dropPlace(place.bin ? 'bin' : path, files)}
         className="sunken flex-1 min-h-0 mx-1 overflow-y-auto p-2"
       >
         {place.bin && <div className="max-w-2xl text-[13px]"><BinList files={files} /></div>}
@@ -173,6 +180,7 @@ export default function FileExplorer({ files, onOpenFile }) {
                   icon={<PixelIcon icon={bin} size={48} />}
                   note={files.binned.items.length > 0 && `${files.binned.items.length} inside`}
                   selected={selectedId === 'bin'}
+                  dragging={dropPlace('bin', files)}
                   onSelect={() => setSelectedId('bin')}
                   onOpen={() => go({ path: [], bin: true })}
                   onMenu={(e) => {

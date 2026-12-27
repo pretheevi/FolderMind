@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import BinList from './BinList';
+import { dropPlace } from './dragDrop';
 import PixelIcon from './PixelIcon';
 import { IconButton } from './ui';
 import bin from './icons/recycle-bin.png';
@@ -10,7 +11,7 @@ export default function Bin({ files }) {
   const count = files.binned.items.length;
 
   return (
-    <section aria-label="Bin" className="sunken shrink-0 mx-1 mt-1 text-[13px]">
+    <section aria-label="Bin" {...dropPlace('bin', files)} className="sunken shrink-0 mx-1 mt-1 text-[13px]">
       <div className="h-8 pr-0.5 flex items-center">
         <button
           type="button"
