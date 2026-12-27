@@ -20,10 +20,12 @@ requests from this address only.
 
 | File | What |
 |---|---|
-| `App.jsx` | The desktop: which apps exist and which are open, minimized or on top |
-| `Desktop.jsx`, `AppWindow.jsx` | Desktop icons and taskbar; the frame of an app |
+| `App.jsx` | The desktop: which apps exist and which are open, minimized, maximized or on top |
+| `Desktop.jsx`, `AppWindow.jsx` | Desktop icons and taskbar; the frame of an app, which moves and resizes it |
+| `drag.js` | Follows the pointer while a window or panel is moved or resized |
 | `RagApp.jsx` | FolderMind RAG: folder tree, open files and search |
 | `FileExplorer.jsx` | File Explorer: one folder at a time, with big icons |
+| `BinApp.jsx` | Bin: deleted files in a window of their own |
 | `useFiles.js` | Folders, files and the Bin, and every change to them. Both apps share it |
 | `useTabs.js` | The open files |
 | `Explorer.jsx`, `Bin.jsx` | Folder tree and Bin in FolderMind RAG |

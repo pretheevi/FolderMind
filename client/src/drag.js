@@ -1,10 +1,11 @@
-// Follows the pointer from a press on a panel's edge until it is let go.
+// Follows the pointer from a press until it is let go, for moving and resizing.
+// `onMove` gets the distance from the press.
 // Previews in a frame (PDF, Word, HTML) would take the pointer, so they ignore it meanwhile.
 export function drag(e, onMove) {
   e.preventDefault();
   e.currentTarget.setPointerCapture(e.pointerId);
   document.body.classList.add('dragging');
-  const move = (event) => onMove(event.clientX - e.clientX);
+  const move = (event) => onMove(event.clientX - e.clientX, event.clientY - e.clientY);
   const stop = () => {
     document.body.classList.remove('dragging');
     window.removeEventListener('pointermove', move);

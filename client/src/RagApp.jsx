@@ -13,14 +13,18 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
   const { tabs, activeId, open, close, pin, show } = view;
   const [width, setWidth] = useState(260);
 
-  const resize = (e) =>
-    drag(e, (moved) => setWidth(Math.max(180, Math.min(width + moved, window.innerWidth - 240))));
+  const resize = (e) => {
+    const start = e.currentTarget.previousElementSibling.offsetWidth;
+    const widest = e.currentTarget.parentElement.offsetWidth - 240;
+    drag(e, (moved) => setWidth(Math.max(180, Math.min(start + moved, widest))));
+  };
 
   const active = tabs.find((t) => t.file.id === activeId)?.file;
 
+  // the panels fit the size of this window, not of the browser
   return (
-    <div className="relative flex-1 min-h-0 flex p-2">
-      <aside style={{ width }} className="shrink-0 min-h-0 max-w-[60vw]">
+    <div className="[container-type:size] relative flex-1 min-h-0 flex p-2">
+      <aside style={{ width }} className="shrink-0 min-h-0 max-w-[60cqw] @4xl:max-w-[calc(100cqw-36rem)]">
         <Explorer files={files} activeId={activeId} onOpen={open} />
       </aside>
       <div
@@ -31,7 +35,7 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
         className="w-2 shrink-0 cursor-col-resize hover:bg-[var(--pink)]"
       />
 
-      <section aria-label="Preview" className="window flex-1 min-w-0 lg:min-w-60 min-h-0 flex flex-col">
+      <section aria-label="Preview" className="window flex-1 min-w-0 @4xl:min-w-60 min-h-0 flex flex-col">
         <div className="titlebar pink">
           {active ? <FileIcon name={active.display_name} size={18} /> : <PixelIcon icon={workspace} size={18} />}
           <h2 className="m-0 truncate text-sm font-medium">Preview</h2>

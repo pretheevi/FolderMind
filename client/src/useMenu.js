@@ -8,10 +8,12 @@ export function useMenu() {
     const close = () => setMenu(null);
     const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('click', close);
+    window.addEventListener('contextmenu', close, true); // only one menu at a time
     window.addEventListener('blur', close); // a click inside a preview's frame
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close, true);
       window.removeEventListener('blur', close);
       window.removeEventListener('keydown', onKey);
     };

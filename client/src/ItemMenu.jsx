@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { nameOf } from './api';
 import { MenuButton } from './ui';
 import bin from './icons/recycle-bin.png';
@@ -17,7 +18,8 @@ export default function ItemMenu({ menu, files, on }) {
     <MenuButton icon={pasteIcon} onClick={on.paste}>Paste "{nameOf(clipboard.item)}"</MenuButton>
   );
 
-  return (
+  // on the page itself, so that a small window does not cut it off
+  return createPortal(
     <div className="window fixed z-50 w-48 text-xs" style={{ top: menu.y, left: menu.x }}>
       {menu.type === 'empty' ? (
         <>
@@ -42,6 +44,7 @@ export default function ItemMenu({ menu, files, on }) {
           <MenuButton icon={bin} danger onClick={() => on.remove(menu)}>Move to Bin</MenuButton>
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

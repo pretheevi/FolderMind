@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import PixelIcon from './PixelIcon';
 import heart from './icons/heart.png';
 
+// `counts` holds a number to show beside a name, by app id.
 // Double-click, tap or Enter opens an app, as on a real desktop
-export function DesktopIcons({ apps, covered, onOpen }) {
+export function DesktopIcons({ apps, counts, covered, onOpen }) {
   const [selected, setSelected] = useState(null);
   return (
     <div inert={covered} onClick={() => setSelected(null)} className="absolute inset-0 p-4">
@@ -27,7 +28,9 @@ export function DesktopIcons({ apps, covered, onOpen }) {
               className={`desktop-icon w-28 p-1 flex flex-col items-center gap-1.5 cursor-pointer ${selected === id ? 'selected' : ''}`}
             >
               <PixelIcon icon={icon} size={64} />
-              <span className="label px-1.5 py-0.5 text-sm leading-tight">{title}</span>
+              <span className="label px-1.5 py-0.5 text-sm leading-tight">
+                {title}{counts[id] > 0 && ` (${counts[id]})`}
+              </span>
             </button>
           </li>
         ))}

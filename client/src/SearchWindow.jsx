@@ -180,7 +180,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
     const beside = getComputedStyle(panel.current).position !== 'absolute';
     const widest = beside
       ? start + panel.current.previousElementSibling.offsetWidth - 240
-      : window.innerWidth * 0.9;
+      : panel.current.parentElement.offsetWidth * 0.9;
     drag(e, (moved) => setWidth(Math.max(NARROWEST, Math.min(start - moved, widest))));
   };
 
@@ -201,7 +201,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
       ref={panel}
       aria-label="Search"
       style={{ width, minWidth: NARROWEST }}
-      className={`window max-w-[90vw] min-h-0 flex-col lg:relative max-lg:absolute max-lg:inset-y-2 max-lg:right-2 max-lg:z-40 lg:ml-2 ${open ? 'flex' : 'hidden'}`}
+      className={`window max-w-[90cqw] min-h-0 flex-col @4xl:relative @max-4xl:absolute @max-4xl:inset-y-2 @max-4xl:right-2 @max-4xl:z-40 @4xl:ml-2 ${open ? 'flex' : 'hidden'}`}
     >
       <div
         role="separator"
@@ -254,7 +254,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
           placeholder="Ask a question"
           title="Enter searches, Shift+Enter starts a new line"
           aria-label="Question"
-          className="sunken col-span-2 max-h-[min(314px,50dvh)] px-2 py-1.5 text-[13px] leading-5 resize-none placeholder:text-[var(--text-3)]"
+          className="sunken col-span-2 max-h-[min(314px,50cqh)] px-2 py-1.5 text-[13px] leading-5 resize-none placeholder:text-[var(--text-3)]"
         />
         <input
           value={folder}

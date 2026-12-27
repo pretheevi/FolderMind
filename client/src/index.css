@@ -29,6 +29,7 @@
   --drawn: #3d62b8;
 
   --titlebar: #172d76;
+  --titlebar-behind: #6b6460;
   --pink: #c97d8f;
   --on-pink: #1c191d;
   --outline: #2b2529;
@@ -65,6 +66,7 @@
   --drawn: #6fb6f2;
 
   --titlebar: #351651;
+  --titlebar-behind: #2c2838;
   --pink: #8841a4;
   --on-pink: #ffffff;
   --outline: #0b0a18;
@@ -126,6 +128,10 @@ body {
 
 .titlebar.tall {
   height: 2.125rem;
+}
+
+.app-window:not(.active) > .titlebar {
+  background: var(--titlebar-behind);
 }
 
 .titlebar.pink {
@@ -259,6 +265,8 @@ section.window:focus-visible {
   outline: none;
 }
 
+/* a frame keeps clicks to itself, so the first one would not bring its window up */
+.app-window:not(.active) iframe,
 .dragging iframe {
   pointer-events: none;
 }
