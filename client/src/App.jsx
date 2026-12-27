@@ -1,9 +1,11 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Folder, X } from 'lucide-react';
 import Explorer from './Explorer';
 import OriginalPreview from './OriginalPreview';
 import SheetPreview from './SheetPreview';
 import { FileIcon } from './ui';
+
+const MarkdownPreview = lazy(() => import('./MarkdownPreview')); // loaded on first use
 
 const note = (text) => <p className="m-0 p-8 text-center text-xs text-[var(--text-3)]">{text}</p>;
 
@@ -14,28 +16,37 @@ function Cleaned({ file }) {
   return <SheetPreview file={file} />;
 }
 
-const VIEWS = [
-  { id: 'original', label: 'Original', title: 'Your file as you uploaded it' },
-  { id: 'cleaned', label: 'Cleaned', title: 'The rows that search and the AI use' },
-];
+// the ways to look at each kind of file; the first one opens by default
+const VIEWS = {
+  xlsx: [
+    { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file) => <OriginalPreview file={file} /> },
+    { id: 'cleaned', label: 'Cleaned', title: 'The rows that search and the AI use', show: (file) => <Cleaned file={file} /> },
+  ],
+  md: [
+    { id: 'formatted', label: 'Preview', title: 'The formatted page', show: (file) => <MarkdownPreview file={file} /> },
+    { id: 'source', label: 'Source', title: 'The Markdown as it was written', show: (file) => <MarkdownPreview file={file} source /> },
+  ],
+};
 
 function Preview({ file }) {
-  const [view, setView] = useState('original');
-  const [seen, setSeen] = useState(() => new Set(['original'])); // load a view only when asked for
-  if (!file.display_name.toLowerCase().endsWith('.xlsx')) return note('No preview yet for this kind of file.');
+  const views = VIEWS[file.display_name.split('.').pop().toLowerCase()];
+  const [chosen, setChosen] = useState(null);
+  const [seen, setSeen] = useState(() => new Set()); // load a view only when asked for
+  if (!views) return note('No preview yet for this kind of file.');
+  const view = views.some((v) => v.id === chosen) ? chosen : views[0].id;
 
   return (
     <div className="h-full min-h-0 flex flex-col">
       <div className="shrink-0 flex gap-1 px-2 py-1 border-b border-[var(--border)]">
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button
             key={v.id}
             type="button"
             title={v.title}
             aria-pressed={view === v.id}
             onClick={() => {
-              setView(v.id);
-              setSeen((all) => new Set(all).add(v.id));
+              setChosen(v.id);
+              setSeen((all) => new Set(all).add(view).add(v.id));
             }}
             className={`px-2.5 py-0.5 rounded-md text-xs cursor-pointer ${
               view === v.id ? 'bg-[var(--selected)] font-semibold' : 'text-[var(--text-2)] hover:bg-[var(--hover)]'
@@ -45,9 +56,9 @@ function Preview({ file }) {
           </button>
         ))}
       </div>
-      {VIEWS.filter((v) => seen.has(v.id)).map((v) => (
+      {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
         <div key={v.id} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
-          {v.id === 'original' ? <OriginalPreview file={file} /> : <Cleaned file={file} />}
+          <Suspense fallback={note('Loading…')}>{v.show(file)}</Suspense>
         </div>
       ))}
     </div>

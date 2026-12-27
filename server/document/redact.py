@@ -9,6 +9,13 @@ PATTERNS = [
         r"""\\?["']?\s*[:=|]\s*\\?["']?)(?!\{\{)[^\s"'\\,;&<>]{6,}""",
         re.IGNORECASE,
     ),
+    # "Password - abc123": a dash is also ordinary punctuation, so only a value with
+    # a digit is hidden, and "Reset password - Verify the user" stays readable
+    re.compile(
+        r"((?:client[_ ]?secret|secret|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token)"
+        r"\s*[-\u2013\u2014]\s*)(?=\S*\d)[^\s\"',;&<>]{6,}",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"()\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+"),  # JWT
 ]

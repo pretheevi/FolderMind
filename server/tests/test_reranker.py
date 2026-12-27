@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import numpy
 
-import reranker as module
-from reranker import Reranker, RerankerUnavailable, open_tokenizer
+from search import reranker as module
+from search.reranker import Reranker, RerankerUnavailable, open_tokenizer
 
 
 class FakeTokenizer:
@@ -103,7 +103,7 @@ class RerankerTest(unittest.TestCase):
     def test_a_missing_model_says_how_to_get_it(self):
         missing = Reranker("foldermind-tests/not-a-real-model", "model.onnx")
         with self.assertLogs("uvicorn.error"), \
-                self.assertRaisesRegex(RerankerUnavailable, "python reranker.py"):
+                self.assertRaisesRegex(RerankerUnavailable, "python -m search.reranker"):
             missing.score("q", ["a"])
 
 

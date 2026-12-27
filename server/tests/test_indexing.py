@@ -2,9 +2,9 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-import rag
+from search import rag
 from document.doc_loader import DocLoader
-from file_folder_query import FileFolderHandler
+from db.file_folder_query import FileFolderHandler
 from tests.support import DatabaseTest, vector
 
 

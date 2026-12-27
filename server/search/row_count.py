@@ -6,8 +6,8 @@ from uuid import UUID
 
 from document.doc_loader import DocLoader
 from document.sheet_formatter import format_workbook, row_section
-from rag import FOLDER_SCOPE, db_session
-from redact import redact
+from search.rag import FOLDER_SCOPE, db_session
+from document.redact import redact
 
 logger = logging.getLogger("uvicorn.error")
 TABLE_TYPES = (".xlsx", ".csv")  # one section of these is one row

@@ -1,7 +1,7 @@
 """Small, repeatable database changes. Runs each time the server starts."""
 from contextlib import contextmanager
 
-from database import get_db
+from db.database import get_db
 
 STATEMENTS = [
     "ALTER TABLE files ADD COLUMN IF NOT EXISTS index_status TEXT",

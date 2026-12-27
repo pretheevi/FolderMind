@@ -11,8 +11,8 @@ import logging
 import re
 from uuid import UUID
 
-from rag import FOLDER_SCOPE, db_session, embed_texts
-from reranker import RerankerUnavailable, reranker
+from search.rag import FOLDER_SCOPE, db_session, embed_texts
+from search.reranker import RerankerUnavailable, reranker
 
 logger = logging.getLogger("uvicorn.error")
 

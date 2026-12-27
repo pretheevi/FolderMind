@@ -3,8 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from database import DB, get_db
-from redact import redact
+from db.database import DB, get_db
+from document.redact import redact
 
 router = APIRouter()
 

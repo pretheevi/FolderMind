@@ -1,7 +1,7 @@
 """What the formatter makes of each sheet of an Excel file, to check before
 trusting it. Reads the stored file and changes nothing."""
 from document.sheet_formatter import format_workbook
-from redact import redact
+from document.redact import redact
 
 
 def sheet_report(path: str) -> list[dict]:

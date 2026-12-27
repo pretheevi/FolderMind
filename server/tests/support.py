@@ -15,12 +15,12 @@ from uuid import uuid4
 
 import psycopg
 
-import rag
-import retrieval
-from database import DATABASE_URL, get_db
-from migrate import STATEMENTS
+from search import rag
+from search import retrieval
+from db.database import DATABASE_URL, get_db
+from db.migrate import STATEMENTS
 from psycopg.types.json import Jsonb
-from reranker import RerankerUnavailable
+from search.reranker import RerankerUnavailable
 
 logging.disable(logging.INFO)
 QUESTION_VECTOR = [1.0] + [0.0] * 767

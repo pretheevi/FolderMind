@@ -6,15 +6,16 @@ from uuid import UUID, uuid4
 
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from fastapi import Depends, APIRouter, File, Form, HTTPException, UploadFile, BackgroundTasks
+from fastapi import Depends, APIRouter, File, Form, HTTPException, Query, UploadFile, BackgroundTasks
 
-from database import DB, get_db
+from db.database import DB, get_db
 from document.doc_loader import DocLoader
 from document.doc_validator import DocumentValidator
 from document.sheet_formatter import format_workbook, row_section
-from file_folder_query import FileFolderHandler
-from rag import index_file_in_background
-from sheet_report import sheet_report
+from db.file_folder_query import FileFolderHandler
+from search.rag import index_file_in_background
+from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
+from document.sheet_report import sheet_report
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -125,6 +126,40 @@ def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
     except (OSError, ValueError) as error:
         raise HTTPException(status_code=422, detail="Could not read this file.") from error
     return {"file": file["display_name"], "sheet_count": len(sheets), "sheets": sheets}
+
+
+def read_stored(file_id: UUID, db: DB, read) -> dict:
+    """Run `read` on a stored file, with clear errors, and name the file."""
+    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    if not os.path.exists(file["disk_path"]):
+        raise HTTPException(status_code=404, detail="The stored file is missing.")
+    try:
+        found = read(file["disk_path"])
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"file_id": file_id, "file_name": file["display_name"], **found}
+
+
+# What a document contains, so an assistant can choose the part to read
+@router.get("/{file_id}/outline")
+def get_outline(file_id: UUID, db: DB = Depends(get_db)):
+    return read_stored(file_id, db, outline)
+
+
+# A whole document as text, or one part of it. Secrets are masked, as in search.
+@router.get("/{file_id}/text")
+def get_text(
+    file_id: UUID,
+    sheet: str = "",
+    heading: str = "",  # with the smaller headings below it
+    start: Optional[int] = Query(None, ge=1),  # row, page or section number
+    end: Optional[int] = Query(None, ge=1),
+    offset: int = Query(0, ge=0),  # next_offset of the previous reply
+    max_chars: int = Query(DEFAULT_CHARS, ge=1, le=MAX_CHARS),
+    db: DB = Depends(get_db),
+):
+    return read_stored(file_id, db, lambda path: read_text(
+        path, sheet, heading, start, end, offset, max_chars))
 
 
 # The stored file itself, for the preview. Unlike search, nothing is masked.

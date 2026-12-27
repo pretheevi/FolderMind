@@ -26,7 +26,6 @@ lerna-debug.log*
 # Uploaded documents must never be committed
 server/**/storage/
 server/**/temporary/
-server/uploads/
 server/chunk_report.txt
 
 # Editors and OS

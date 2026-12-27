@@ -3,8 +3,8 @@ filter by column value, count, and group."""
 from collections import Counter
 from uuid import UUID
 
-from rag import FOLDER_SCOPE, db_session
-from redact import redact
+from search.rag import FOLDER_SCOPE, db_session
+from document.redact import redact
 
 NAMES_SHOWN = 100  # column or sheet names listed in an error
 

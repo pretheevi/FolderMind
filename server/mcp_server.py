@@ -2,13 +2,14 @@ import json
 from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
-from rag import FOLDER_SCOPE, db_session, find_folder
-from redact import redact
-from reranker import import_libraries
-from retrieval import retrieve
-from row_count import count_rows
-from row_query import query_rows
-from sheet_report import sheet_report
+from search.rag import FOLDER_SCOPE, db_session, find_folder
+from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
+from document.redact import redact
+from search.reranker import import_libraries
+from search.retrieval import retrieve
+from search.row_count import count_rows
+from search.row_query import query_rows
+from document.sheet_report import sheet_report
 
 mcp = FastMCP("foldermind")
 LISTED_ROWS = 100
@@ -137,6 +138,50 @@ def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str]
     result = query_rows(folder_id_for(folder_path), file_name, sheet, where, keywords,
                         group_by, fields, min(max(limit, 0), 100))
     return json.dumps(result, ensure_ascii=False)
+
+
+def stored_path(file_name: str, folder_path: str) -> str:
+    """Where one file is stored. A name used twice is an error, never a guess."""
+    folder_id = folder_id_for(folder_path)
+    scope = FOLDER_SCOPE if folder_id else ""
+    with db_session() as cur:
+        files = cur.execute(
+            f"SELECT f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",
+            {"name": file_name, "folder": folder_id},
+        ).fetchall()
+    if not files:
+        raise ValueError(f"No file named {file_name!r}.")
+    if len(files) > 1:
+        raise ValueError(f"{len(files)} files are named {file_name!r}. Give its folder_path.")
+    return files[0]["disk_path"]
+
+
+@mcp.tool()
+def document_outline(file_name: str, folder_path: str = "") -> str:
+    """List what one document contains: the sheets of an Excel file, or the headings,
+    pages or requests of another file, with their numbers and sizes. Use it to choose
+    what to read with read_document. file_name is the exact file name."""
+    return json.dumps(outline(stored_path(file_name, folder_path)), ensure_ascii=False)
+
+
+@mcp.tool()
+def read_document(file_name: str, folder_path: str = "", sheet: str = "", heading: str = "",
+                  start: int | None = None, end: int | None = None, offset: int = 0,
+                  max_chars: int = DEFAULT_CHARS) -> str:
+    """Read a document's full text, or one part of it. Use it after search_documents
+    when the text around a match matters, or when nothing may be missed. Prefer one
+    part over a whole large file.
+
+    heading reads that heading and the smaller ones below it. sheet is needed for an
+    Excel file with several sheets. start and end are row numbers in Excel and CSV
+    files, page numbers in PDFs and section numbers in other files.
+    At most max_chars characters are returned (default 20,000, at most 100,000). If
+    next_offset is not null there is more: call again with it as offset. Do not claim
+    to have read a whole document until next_offset is null."""
+    found = read_text(stored_path(file_name, folder_path), sheet, heading, start, end,
+                      max(0, offset), min(max(1, max_chars), MAX_CHARS))
+    text = found.pop("text")
+    return f"{json.dumps(found, ensure_ascii=False)}\n\n{text}"
 
 
 if __name__ == "__main__":

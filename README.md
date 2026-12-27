@@ -37,6 +37,17 @@ Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
 
+### Server code
+
+| Where in `server/` | What |
+|---|---|
+| `main.py`, `mcp_server.py` | What you start: the API and the MCP server |
+| `routes/` | API endpoints |
+| `document/` | Reading, checking, cleaning and chunking files, and masking secrets |
+| `search/` | Indexing, search, reranking, counting and row queries |
+| `db/` | Database connection, table changes, file and folder queries |
+| `tests/` | Automated tests |
+
 ## Chunking
 
 Files are split along their structure first, and only then by size.
@@ -70,7 +81,8 @@ The header rules are guesses. Check them with
 
 ## Search strategies
 
-There are three ways to ask, for three kinds of question.
+There are three ways to ask, for three kinds of question, and a way to read on
+from what they find.
 
 ### 1. Search: "What does the document say about X?"
 
@@ -112,6 +124,11 @@ word.
 
 Filters the saved Excel rows by column value, then counts or groups them.
 
+### Reading on: "Show me all of that section"
+
+Search returns pieces. To miss nothing, an assistant can take the `file_id` from a
+result and read the whole document, or one heading, sheet, page or range of rows.
+
 ## API
 
 Base URL: `http://127.0.0.1:8000/api`. Interactive docs are at `/docs` on the
@@ -138,6 +155,31 @@ same server.
 | `GET /files/{id}/sheets` | Saved sheets of an Excel file |
 | `GET /files/{id}/sheets/{position}/rows?offset=&limit=` | Cleaned rows, a page at a time |
 | `GET /files/{id}/sheet-report` | Detected headers, columns and warnings |
+
+### Reading
+
+| Method and path | Does |
+|---|---|
+| `GET /files/{id}/outline` | What a document contains: sheets, headings, pages or requests, with sizes |
+| `GET /files/{id}/text` | The whole document as text, or one part of it |
+
+Options for `/text`:
+
+| Option | Meaning | Default |
+|---|---|---|
+| `heading` | This heading and the smaller ones below it | everything |
+| `sheet` | Excel sheet; needed if there are several | none |
+| `start`, `end` | Rows in Excel and CSV, pages in PDF, sections in other files | everything |
+| `max_chars` | Most text in one reply, up to 100,000 | 20,000 |
+| `offset` | Where to continue: the `next_offset` of the last reply | 0 |
+
+```
+GET /files/{id}/text?sheet=FrontDesk&start=137&end=139
+GET /files/{id}/text?heading=Login
+```
+
+If `next_offset` is not null, there is more to read. Labelled secrets are masked.
+A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
 
 ### Questions
 
@@ -240,6 +282,8 @@ The next round, with other words and without the text already seen:
 - **Excel preview, Original:** the uploaded sheet with merged cells, colours and
   column widths. Click a cell to read all of it.
 - **Excel preview, Cleaned:** the rows that search and the assistant use.
+- **Markdown preview:** the formatted page, with tables, or its source text. HTML in
+  a file is shown as text, never run, and images are not loaded.
 - Other file types have no preview yet.
 
 ## Claude integration
@@ -256,6 +300,8 @@ An assistant can connect in two ways.
 | `search_documents` | Best matching text with its source, score and chunk ids |
 | `count_test_cases` | Exact count and list of spreadsheet rows |
 | `query_sheet_rows` | Filter, count and group Excel rows by column |
+| `document_outline` | What one document contains, to choose a part to read |
+| `read_document` | The full text of a document, or one part of it |
 | `excel_sheet_report` | Sheets, headers and columns of an Excel file |
 
 `search_documents` takes the same options as `/search`, except `folder_id` and
@@ -294,7 +340,7 @@ cd server; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
 Download the reranking model once (about 23 MB). The server never downloads it itself:
 
 ```powershell
-cd server; .\venv\Scripts\python.exe reranker.py
+cd server; .\venv\Scripts\python.exe -m search.reranker
 ```
 
 ```powershell
@@ -317,7 +363,7 @@ Optional, in `server/.env`:
 | `RERANKER_MAX_TOKENS` | Longer question and chunk pairs are cut to this | `512` |
 | `RERANKER_THREADS` | Processor threads to use | half of them |
 
-After changing the model, run `python reranker.py` again and restart the server.
+After changing the model, run `python -m search.reranker` again and restart the server.
 
 ### Performance
 
@@ -376,7 +422,7 @@ tables that are rolled back, and are skipped if PostgreSQL is not reachable.
 
 - **No login or permissions.** Anyone who can reach the server can read, change
   and delete everything. Run it only on your own machine.
-- **Secrets are only partly hidden.** Search, count, row and cleaned-preview
+- **Secrets are only partly hidden.** Search, count, row, reading and cleaned-preview
   responses mask labelled secrets. The original file, the database and the
   Original preview do not.
 - **Text sent to a cloud assistant leaves your machine**, even though embedding

@@ -5,8 +5,8 @@ from uuid import UUID
 from fastapi import Depends, APIRouter, HTTPException
 from pydantic import BaseModel
 
-from database import DB, get_db
-from file_folder_query import FileFolderHandler
+from db.database import DB, get_db
+from db.file_folder_query import FileFolderHandler
 
 
 # ---------- Schemas ----------

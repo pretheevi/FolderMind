@@ -5,7 +5,7 @@ that were read apart, while this reads the two together. That is more accurate
 but slower, so only the candidates that search has already found are scored.
 
 The model runs on the CPU with ONNX Runtime. The server never downloads it;
-run `python reranker.py` once to do that.
+run `python -m search.reranker` once to do that.
 """
 import logging
 import math
@@ -110,7 +110,7 @@ class Reranker:
             model_path = hf_hub_download(self.model, self.model_file, local_files_only=True)
         except LocalEntryNotFoundError as error:
             raise RerankerUnavailable(
-                "The reranking model is not downloaded. Run `python reranker.py` in server/."
+                "The reranking model is not downloaded. Run `python -m search.reranker` in server/."
             ) from error
 
         options = onnxruntime.SessionOptions()

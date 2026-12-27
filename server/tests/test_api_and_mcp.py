@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 import main
 import mcp_server
-import retrieval
+from search import retrieval
 from tests.support import DatabaseTest
 
 
@@ -82,7 +82,8 @@ class McpTools(DatabaseTest):
     def test_tools_keep_their_names_and_old_arguments(self):
         tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
         self.assertEqual(set(tools), {"search_documents", "count_test_cases",
-                                      "excel_sheet_report", "query_sheet_rows"})
+                                      "excel_sheet_report", "query_sheet_rows",
+                                      "document_outline", "read_document"})
         schema = tools["search_documents"].inputSchema
         self.assertEqual(schema["required"], ["question"])
         self.assertLessEqual({"question", "folder_path", "limit", "candidate_limit",
@@ -114,7 +115,7 @@ class McpTools(DatabaseTest):
             "search_documents", question="x", exclude_chunk_ids=[str(uuid4())]))
 
     def test_native_libraries_are_loaded_before_the_server_listens(self):
-        # loading them later hangs on Windows, see reranker.import_libraries
+        # loading them later hangs on Windows, see search.reranker.import_libraries
         check = (
             "import runpy, sys; from mcp.server.fastmcp import FastMCP; "
             "FastMCP.run = lambda self: print('onnxruntime' in sys.modules); "

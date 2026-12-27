@@ -5,10 +5,10 @@ from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import DB, get_db
-from file_folder_query import FileFolderHandler
-from migrate import migrate
-from reranker import reranker
+from db.database import DB, get_db
+from db.file_folder_query import FileFolderHandler
+from db.migrate import migrate
+from search.reranker import reranker
 from routes import files, folders, preview, search
 
 @asynccontextmanager

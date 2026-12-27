@@ -1,4 +1,4 @@
-from retrieval import DEFAULT_LIMIT, MAX_CANDIDATES, find_candidates, hybrid_order, retrieve
+from search.retrieval import DEFAULT_LIMIT, MAX_CANDIDATES, find_candidates, hybrid_order, retrieve
 from tests.support import QUESTION_VECTOR, DatabaseTest
 
 

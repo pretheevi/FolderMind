@@ -5,12 +5,12 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from rag import find_folder
-from redact import redact
-from reranker import reranker
-from retrieval import MAX_CANDIDATES, retrieve
-from row_count import count_rows
-from row_query import query_rows
+from search.rag import find_folder
+from document.redact import redact
+from search.reranker import reranker
+from search.retrieval import MAX_CANDIDATES, retrieve
+from search.row_count import count_rows
+from search.row_query import query_rows
 
 router = APIRouter()
 
