@@ -20,8 +20,14 @@ PATTERNS = [
     re.compile(r"()\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+"),  # JWT
 ]
 
+# every pattern needs one of these, and most text has none, so checking is quicker
+HINTS = ("secret", "passw", "key", "token", "bearer", "basic", "eyj")
+
 
 def redact(text: str) -> str:
+    folded = text.casefold()
+    if not any(hint in folded for hint in HINTS):
+        return text
     for pattern in PATTERNS:
         text = pattern.sub(r"\1[hidden]", text)
     return text

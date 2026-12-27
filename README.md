@@ -116,9 +116,9 @@ different text the next time, so rounds cannot repeat and always come to an end.
 
 ### 2. Count: "How many test cases mention X?"
 
-Reads every stored file, not just the closest matches, and returns the exact
+Goes through everything, not just the closest matches, and returns the exact
 number of rows containing **all** the keywords. A keyword matches the start of a
-word.
+word. Excel rows come from the database and other files are read from disk.
 
 ### 3. Row query: "How many GET endpoints failed?"
 
@@ -428,10 +428,11 @@ tables that are rolled back, and are skipped if PostgreSQL is not reachable.
 - **Text sent to a cloud assistant leaves your machine**, even though embedding
   is local.
 - **Header detection can be wrong,** and headers cannot yet be set by hand.
-- **Two paths for counting:** `/count` re-reads files and `/rows` uses the
-  database, so they can differ for files uploaded before rows were saved.
+- **`/count` and `/rows` can differ** for Excel files uploaded before rows were
+  saved: `/count` reads such a file instead, and `/rows` lists it as `not_loaded`.
 - **Renaming or copying keeps the old file name inside the chunk text.**
-- **`/count` slows down as files are added,** because it reads each one.
+- **`/count` slows down as files are added,** because it checks every row: about
+  1.5 s for 9,500 Excel rows.
 - **PDFs uploaded before page numbers were saved** show no page until they are
   uploaded again.
 - **Reranking makes each search slower,** and a score is a model's opinion, not

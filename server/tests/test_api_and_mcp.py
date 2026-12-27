@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 import main
 import mcp_server
-from search import retrieval
+from search import rag, retrieval, row_count
 from tests.support import DatabaseTest
 
 
@@ -72,6 +72,44 @@ class SearchApi(DatabaseTest):
             reply = self.search(question="x")
         self.assertEqual(reply.status_code, 503)
         self.assertIn("Ollama", reply.json()["detail"])
+
+
+class CountSavedRows(DatabaseTest):
+    """Excel rows are counted from the tables, so the stored file is not opened."""
+
+    def setUp(self):
+        super().setUp()
+        self.use(patch.object(row_count, "db_session", rag.db_session))  # the test tables
+
+    def save(self, columns, header_rows, rows):
+        file_id = uuid4()
+        self.cur.execute("INSERT INTO files (id, display_name, disk_path) VALUES (%s, 'a.xlsx', 'gone.xlsx');",
+                         (file_id,))
+        rag.save_sheets(self.cur, file_id, [{"name": "S", "position": 1, "hidden": False,
+                                             "columns": columns, "header_rows": header_rows, "rows": rows}])
+
+    def test_rows_keep_the_order_of_the_sheet(self):
+        self.save(["Title", "ID", "A long name"], [2], [
+            (1, {"AA": "x", "B": "y"}), (3, {"Section": "Login", "Title": "t", "ID": "1", "A long name": "n"})])
+        title, row = row_count.count_rows([], full=True)["rows"]
+        self.assertTrue(title["text"].endswith("B: y\nAA: x"))
+        self.assertTrue(row["text"].endswith("Section: Login\nTitle: t\nID: 1\nA long name: n"))
+
+    def test_counts_masks_and_picks_fields(self):
+        self.save(["ID", "Note"], [1], [(2, {"ID": "1", "Note": "password: madeup123"}),
+                                        (3, {"ID": "2", "Note": "other"})])
+        self.assertEqual(row_count.count_rows(["password"], fields=["ID", "Note"])["rows"],
+                         [{"id": "1", "note": "password: [hidden]"}])
+        self.assertEqual(row_count.count_rows(["madeup123"])["total"], 0)  # cannot be probed for
+        self.assertEqual(row_count.count_rows(["hidden"])["total"], 1)
+        self.assertEqual(row_count.count_rows([])["total"], 2)
+
+    def test_a_file_without_saved_rows_is_read_instead(self):
+        self.cur.execute("INSERT INTO files (id, display_name, disk_path) VALUES (%s, 'b.xlsx', 'b.xlsx');", (uuid4(),))
+        with patch.object(row_count, "format_workbook",
+                          return_value=[{"name": "S", "rows": [(5, {"ID": "zebra"})]}]):
+            self.assertEqual(row_count.count_rows(["zebra"])["rows"][0]["row"], 5)
+        self.assertEqual(row_count.count_rows(["zebra"])["unreadable"], ["b.xlsx"])
 
 
 class McpTools(DatabaseTest):
