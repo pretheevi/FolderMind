@@ -8,7 +8,7 @@ export default defineConfig({
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
-  // the original client keeps 5173, so both can run at the same time
+  // the server accepts requests from this port only, see allow_origins in server/main.py
   server: { port: 5174, strictPort: true },
   plugins: [react(), tailwindcss()],
 })

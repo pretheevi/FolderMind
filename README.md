@@ -1,7 +1,7 @@
 # FolderMind
 
 A document manager that AI assistants can search. Upload and organize files in a
-browser app laid out like VS Code, and let Claude or another assistant answer
+retro-style browser app, and let Claude or another assistant answer
 questions from them.
 
 The server has **no chat model**. It does the retrieval; the assistant writes the
@@ -13,8 +13,11 @@ answer from the text it gets back.
 
 ![FolderMind in dark mode. A question about a late order opens an Excel file at the matching row](docs/screenshots/excel-dark.png)
 
-*The same for Excel: the file opens at the sheet and row. This is `client-2` in
-dark mode, and the bakery files are made up.*
+*The same for Excel, in dark mode: the file opens at the sheet and row.*
+
+![A JSON file on indented lines, with names, text, numbers and brackets in different colours](docs/screenshots/json-dark.png)
+
+*Every file type has a preview. The bakery files are made up.*
 
 ## How it works
 
@@ -292,8 +295,12 @@ The next round, with other words and without the text already seen:
 ## The app
 
 - **Explorer:** folder tree with upload (files or folders), new folder, rename,
-  cut, copy, paste, delete, copy path and a name filter.
-- **Bin (`client-2` only):** deleted files and folders wait here, and search and the
+  cut, copy, paste, delete, copy path and a name filter. Light and dark theme.
+- **Search:** lists the passages that best answer a question, each marked as a strong
+  match, a possible match or "not sure". Click one to open the file at that heading
+  (Markdown, Word, HTML), page (PDF), row (Excel, CSV) or passage (text, JSON, XML).
+  It shows passages from your files, not a written answer.
+- **Bin:** deleted files and folders wait here, and search and the
   assistant no longer find them. Restore one to its old folder, which is made again
   if it is gone, or delete it for good. The Bin itself cannot be deleted.
 - **Tabs:** one click opens a temporary tab; a double-click keeps it.
@@ -302,11 +309,11 @@ The next round, with other words and without the text already seen:
 - **Excel preview, Cleaned:** the rows that search and the assistant use.
 - **Markdown preview:** the formatted page, with tables, or its source text. HTML in
   a file is shown as text, never run, and images are not loaded.
-- **PDF and Word preview (`client-2` only):** a PDF opens in the browser's own viewer.
+- **PDF and Word preview:** a PDF opens in the browser's own viewer.
   A Word file is drawn in a locked frame that runs no scripts and loads nothing from
   other servers; the layout is close to Word's, not exact.
-- **CSV, JSON, XML, HTML and text preview (`client-2` only):** CSV as a table, JSON
-  and XML on indented lines, HTML as a page in the same locked frame as Word. All but
+- **CSV, JSON, XML, HTML and text preview:** CSV as a table, JSON (in colour) and XML
+  on indented lines, HTML as a page in the same locked frame as Word. All but
   text can also be shown as their source.
 
 ## Claude integration
@@ -395,22 +402,13 @@ It creates its tables the first time, and listens on <http://127.0.0.1:8000>.
 cd server; .\venv\Scripts\fastapi.exe dev main.py
 ```
 
-**4. Start the app** in a second terminal, then open <http://localhost:5173>
+**4. Start the app** in a second terminal, then open <http://localhost:5174>
 
 ```powershell
-cd client; npm install; npm run dev
+cd client-2; npm install; npm run dev
 ```
 
-`client-2/` is the same app with a retro pixel design, in light and dark. Start it
-the same way from its own folder; it uses <http://localhost:5174>, so both can run
-at once. Its icons are in `client-2/src/icons/` and its colours are at the top of
-`client-2/src/index.css`.
-
-It also has a **Search** window. Type a question and it lists the passages that
-best answer it, each marked as a strong match, a possible match or "not sure".
-Click one to open the file at that heading (Markdown, Word, HTML), page (PDF), row
-(Excel, CSV) or passage (text, JSON, XML). It shows passages from your files, not a
-written answer.
+The app's icons and colours are described in [client-2/README.md](client-2/README.md).
 
 ### Reranker settings
 
