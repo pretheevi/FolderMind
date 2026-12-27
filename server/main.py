@@ -9,7 +9,7 @@ from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
 from db.migrate import migrate
 from search.reranker import reranker
-from routes import files, folders, preview, search
+from routes import bin, files, folders, preview, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -49,7 +49,10 @@ class InitializeServerAndDatabase:
         # 3. Folder routes
         self.api.include_router(prefix="/folders", router=folders.router)
 
-        # 4. Search, used by AI assistants
+        # 4. Deleted files and folders
+        self.api.include_router(prefix="/bin", router=bin.router)
+
+        # 5. Search, used by AI assistants
         self.api.include_router(search.router)
 
         self.app.include_router(self.api)

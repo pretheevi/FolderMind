@@ -11,7 +11,8 @@ import logging
 import re
 from uuid import UUID
 
-from search.rag import FOLDER_SCOPE, db_session, embed_texts
+from search.rag import file_scope, db_session, embed_texts
+from db.bin import BIN_ID
 from search.reranker import RerankerUnavailable, reranker
 
 logger = logging.getLogger("uvicorn.error")
@@ -88,8 +89,8 @@ def folder_in_question(question: str, cur) -> UUID | None:
         if not name:
             continue
         row = cur.execute(
-            "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s;",
-            (name, folder),
+            "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s;",
+            (name, folder, BIN_ID),
         ).fetchone()
         if not row:
             return None
@@ -125,7 +126,7 @@ def drop_repeated_text(candidates: list[dict]) -> list[dict]:
 def find_candidates(cur, query: str, vector: list[float], folder: UUID | None,
                     exclude: list[UUID], size: int) -> tuple[list[dict], bool]:
     """Up to `size` chunks in hybrid order, and whether the scope holds more."""
-    scope = FOLDER_SCOPE if folder else ""
+    scope = file_scope(folder)
     params = {"folder": folder, "vector": vector, "question": query,
               "exclude": exclude, "limit": size + 1}  # one extra shows there are more
     # Compare every chunk instead of using the vector index, which is approximate:

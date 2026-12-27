@@ -3,6 +3,8 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import DictRow
 
+from db.bin import BIN_ID
+
 
 class FileFolderHandler:
     def __init__(self, db: psycopg.Cursor[DictRow]):
@@ -20,8 +22,9 @@ class FileFolderHandler:
 
     def list_items(self, folder_id: UUID | None) -> dict[str, list[DictRow]]:
         folders = self.db.execute(
-            "SELECT * FROM folders WHERE parent_id IS NOT DISTINCT FROM %s ORDER BY name;",
-            (folder_id,),
+            """SELECT * FROM folders
+               WHERE parent_id IS NOT DISTINCT FROM %s AND id <> %s ORDER BY name;""",
+            (folder_id, BIN_ID),
         ).fetchall()
         files = self.db.execute(
             "SELECT * FROM files WHERE folder_id IS NOT DISTINCT FROM %s ORDER BY display_name;",
@@ -141,27 +144,8 @@ class FileFolderHandler:
             (status, new_file_id),
         ).fetchone()
 
-    def get_folder_file_paths(self, folder_id: UUID) -> list[DictRow]:
+    def get_folder(self, folder_id: UUID) -> DictRow | None:
         return self.db.execute(
-            """
-            WITH RECURSIVE subfolders AS (
-                SELECT id FROM folders WHERE id = %s
-                UNION ALL
-                SELECT f.id FROM folders f INNER JOIN subfolders s ON f.parent_id = s.id
-            )
-            SELECT disk_path FROM files WHERE folder_id IN (SELECT id FROM subfolders);
-            """,
+            "SELECT * FROM folders WHERE id = %s;",
             (folder_id,),
-        ).fetchall()
-
-    def delete_folder(self, folder_id: UUID) -> DictRow | None:
-        return self.db.execute(
-            "DELETE FROM folders WHERE id = %s RETURNING id;",
-            (folder_id,),
-        ).fetchone()
-
-    def delete_file(self, file_id: UUID) -> DictRow | None:
-        return self.db.execute(
-            "DELETE FROM files WHERE id = %s RETURNING disk_path;",
-            (file_id,),
         ).fetchone()

@@ -12,7 +12,9 @@ from db.database import DB, get_db
 from document.doc_loader import DocLoader
 from document.doc_validator import DocumentValidator
 from document.sheet_formatter import format_workbook, row_section
+from db.bin import Bin
 from db.file_folder_query import FileFolderHandler
+from routes.bin import refuse_if_in_bin
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
@@ -33,6 +35,13 @@ def require_row(row, kind: str):
     return row
 
 
+def get_live_file(file_id: UUID, db: DB):
+    """A file that is not in the Bin."""
+    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    refuse_if_in_bin(db, file["folder_id"])
+    return file
+
+
 def storage_path(file_id: UUID, filename: str) -> str:
     return f"storage/{file_id}{os.path.splitext(filename)[1]}"
 
@@ -45,6 +54,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
+    refuse_if_in_bin(db, folder_id)
     file_id = uuid4()
     # keep only the last part, in case a client sends "Folder/Sub/file.txt"
     filename = os.path.basename((file.filename or "").replace("\\", "/")) or "untitled"
@@ -118,7 +128,7 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
 # What the indexer sees in each sheet of an Excel file, and what looks messy
 @router.get("/{file_id}/sheet-report")
 def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
-    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    file = get_live_file(file_id, db)
     if not file["disk_path"].lower().endswith(".xlsx"):
         raise HTTPException(status_code=400, detail="Sheet reports are only for .xlsx files.")
     try:
@@ -130,7 +140,7 @@ def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
 
 def read_stored(file_id: UUID, db: DB, read) -> dict:
     """Run `read` on a stored file, with clear errors, and name the file."""
-    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    file = get_live_file(file_id, db)
     if not os.path.exists(file["disk_path"]):
         raise HTTPException(status_code=404, detail="The stored file is missing.")
     try:
@@ -173,6 +183,7 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/rename")
 def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
+    get_live_file(file_id, db)
     row = FileFolderHandler(db).rename_file(file_id, body.name)
     return require_row(row, "File")
 
@@ -180,6 +191,8 @@ def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/move")
 def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
+    get_live_file(file_id, db)
+    refuse_if_in_bin(db, body.target_folder_id)
     row = FileFolderHandler(db).move_file(file_id, body.target_folder_id)
     return require_row(row, "File")
 
@@ -188,7 +201,8 @@ def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
 @router.post("/{file_id}/copy")
 def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     handler = FileFolderHandler(db)
-    original = require_row(handler.get_file(file_id), "File")
+    original = get_live_file(file_id, db)
+    refuse_if_in_bin(db, body.target_folder_id)
 
     new_id = uuid4()
     file_extension = os.path.splitext(original["disk_path"])[1]
@@ -205,9 +219,8 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     return new_file
 
 
-# Delete a file
+# Move a file to the Bin. DELETE /bin/{id} deletes it for good.
 @router.delete("/{file_id}")
 def delete_file(file_id: UUID, db: DB = Depends(get_db)):
-    deleted = require_row(FileFolderHandler(db).delete_file(file_id), "File")
-    remove_from_disk(deleted["disk_path"])
-    return {"status": "deleted", "id": file_id}
+    Bin(db).put_file(get_live_file(file_id, db))
+    return {"status": "in the bin", "id": file_id}

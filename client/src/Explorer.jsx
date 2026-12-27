@@ -165,7 +165,7 @@ export default function Explorer({ activeId, onOpen, onChange }) {
   };
 
   const remove = ({ type, item }) => {
-    if (!window.confirm(`Delete "${nameOf(item)}" permanently?`)) return;
+    if (!window.confirm(`Move "${nameOf(item)}" to the Bin? (Open client-2 to restore it.)`)) return;
     run(async () => {
       await api(`/${type}s/${item.id}`, { method: 'DELETE' });
       onChange({ type: 'delete', id: item.id });

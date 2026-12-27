@@ -1,12 +1,13 @@
-from pathlib import Path
 from typing import Optional
 from uuid import UUID
 
 from fastapi import Depends, APIRouter, HTTPException
 from pydantic import BaseModel
 
+from db.bin import Bin
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
+from routes.bin import refuse_if_in_bin
 
 
 # ---------- Schemas ----------
@@ -30,20 +31,18 @@ def require_row(row, kind: str):
     return row
 
 
-def remove_from_disk(path: str) -> None:
-    Path(path).unlink(missing_ok=True)
-
-
 router = APIRouter()
 
 # 1. Create a new folder
 @router.post("/")
 def create_folder(folder: FolderCreate, db: DB = Depends(get_db)):
+    refuse_if_in_bin(db, folder.parent_id)
     return FileFolderHandler(db).create_folder(folder.name, folder.parent_id)
 
 # 2. Rename a folder
 @router.patch("/{folder_id}/rename")
 def rename_folder(folder_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
+    refuse_if_in_bin(db, folder_id)
     row = FileFolderHandler(db).rename_folder(folder_id, body.name)
     return require_row(row, "Folder")
 
@@ -52,16 +51,15 @@ def rename_folder(folder_id: UUID, body: RenameRequest, db: DB = Depends(get_db)
 def move_folder(folder_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     if folder_id == body.target_folder_id:
         raise HTTPException(status_code=400, detail="Cannot move a folder into itself")
+    refuse_if_in_bin(db, folder_id)
+    refuse_if_in_bin(db, body.target_folder_id)
     row = FileFolderHandler(db).move_folder(folder_id, body.target_folder_id)
     return require_row(row, "Folder")
 
-# 4. Move a file to a different folder
+# 4. Move a folder and everything in it to the Bin
 @router.delete("/{folder_id}")
 def delete_folder(folder_id: UUID, db: DB = Depends(get_db)):
-    handler = FileFolderHandler(db)
-    nested_files = handler.get_folder_file_paths(folder_id)
-    require_row(handler.delete_folder(folder_id), "Folder")
-
-    for f in nested_files:
-        remove_from_disk(f["disk_path"])
-    return {"status": "deleted", "id": folder_id}
+    folder = require_row(FileFolderHandler(db).get_folder(folder_id), "Folder")
+    refuse_if_in_bin(db, folder_id)
+    Bin(db).put_folder(folder)
+    return {"status": "in the bin", "id": folder_id}

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from uuid import UUID
 from dotenv import load_dotenv
 from psycopg.types.json import Jsonb
+from db.bin import BIN_ID
 from db.database import get_db
 from document.doc_chunk import DocumentChunker
 
@@ -154,8 +155,8 @@ def find_folder(path: str) -> UUID | None:
     with db_session() as cur:
         for name in (part for part in path.strip().split("/") if part):
             row = cur.execute(
-                "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s;",
-                (name, folder_id),
+                "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s;",
+                (name, folder_id, BIN_ID),
             ).fetchone()
             if not row:
                 return None
@@ -174,3 +175,20 @@ FOLDER_SCOPE = """
         SELECT id FROM subfolders
     )
 """
+# Limits it to every file that is not in the Bin. No path leads into the Bin, so
+# a search in one folder needs no such check.
+NOT_IN_BIN = f"""
+    AND (f.folder_id IS NULL OR f.folder_id NOT IN (
+        WITH RECURSIVE binned AS (
+            SELECT id FROM folders WHERE id = '{BIN_ID}'
+            UNION ALL
+            SELECT c.id FROM folders c JOIN binned b ON c.parent_id = b.id
+        )
+        SELECT id FROM binned
+    ))
+"""
+
+
+def file_scope(folder_id: UUID | None) -> str:
+    """SQL limiting files f to %(folder)s, or to all files outside the Bin."""
+    return FOLDER_SCOPE if folder_id else NOT_IN_BIN

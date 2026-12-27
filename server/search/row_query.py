@@ -3,7 +3,7 @@ filter by column value, count, and group."""
 from collections import Counter
 from uuid import UUID
 
-from search.rag import FOLDER_SCOPE, db_session
+from search.rag import file_scope, db_session
 from document.redact import redact
 
 NAMES_SHOWN = 100  # column or sheet names listed in an error
@@ -25,7 +25,7 @@ def query_rows(folder_id: UUID | None = None, file: str = "", sheet: str = "",
     """Rows matching every condition in `where` (exact value, "" for blank) and
     every keyword. The total and groups cover all matches, not just those listed.
     Raises ValueError for a file, sheet or column that does not exist."""
-    scope = FOLDER_SCOPE if folder_id else ""
+    scope = file_scope(folder_id)
     params = {"folder": folder_id}
     with db_session() as cur:
         files = cur.execute(

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { api, formatDate, formatSize, itemsPath, nameOf } from './api';
+import Bin from './Bin';
 import PixelIcon from './PixelIcon';
 import { FileIcon, IconButton, MenuButton } from './ui';
 import bin from './icons/recycle-bin.png';
@@ -31,6 +32,8 @@ export default function Explorer({ activeId, onOpen, onChange }) {
   const [clipboard, setClipboard] = useState(null); // { action, type, item }
   const [query, setQuery] = useState('');
   const [progress, setProgress] = useState('');
+  const [done, setDone] = useState(''); // what just happened, shown for a while
+  const [binned, setBinned] = useState({ items: [], error: '' });
   const fileInput = useRef(null);
   const folderInput = useRef(null);
 
@@ -51,7 +54,16 @@ export default function Explorer({ activeId, onOpen, onChange }) {
 
   // read from a ref, so a reload after a change includes folders opened meanwhile
   const openFolders = useRef(expanded);
-  const reload = useCallback(() => Promise.all([null, ...openFolders.current].map(load)), [load]);
+  const loadBin = useCallback(
+    () => api('/bin')
+      .then((items) => setBinned({ items, error: '' }))
+      .catch((err) => setBinned({ items: [], error: err.message })),
+    [],
+  );
+  const reload = useCallback(
+    () => Promise.all([loadBin(), ...[null, ...openFolders.current].map(load)]),
+    [load, loadBin],
+  );
 
   useEffect(() => {
     api(itemsPath(null))
@@ -59,7 +71,14 @@ export default function Explorer({ activeId, onOpen, onChange }) {
         setListings((all) => ({ ...all, [ROOT]: { folders, files, error: '' } })),
       )
       .catch((err) => setListings((all) => ({ ...all, [ROOT]: { folders: [], files: [], error: err.message } })));
-  }, []);
+    loadBin();
+  }, [loadBin]);
+
+  useEffect(() => {
+    if (!done) return undefined;
+    const timer = setTimeout(() => setDone(''), 6000);
+    return () => clearTimeout(timer);
+  }, [done]);
 
   // While any file is indexing, refresh the tree quietly
   const indexing = Object.values(listings).some((l) => l.files.some((f) => f.index_status === 'indexing'));
@@ -162,12 +181,28 @@ export default function Explorer({ activeId, onOpen, onChange }) {
   };
 
   const remove = ({ type, item }) => {
-    if (!window.confirm(`Delete "${nameOf(item)}" permanently?`)) return;
     run(async () => {
       await api(`/${type}s/${item.id}`, { method: 'DELETE' });
       onChange({ type: 'delete', id: item.id });
       if (clipboard?.item.id === item.id) setClipboard(null);
       if (selected?.item.id === item.id || selected?.path.some((p) => p.id === item.id)) setSelected(null);
+      setDone(`Moved "${nameOf(item)}" to the Bin`);
+    });
+  };
+
+  const restore = (item) =>
+    run(async () => {
+      const { name } = await api(`/bin/${item.id}/restore`, { method: 'POST' });
+      setDone(`Restored "${name}" to ${item.old_path}`);
+    });
+
+  // `path` is one item in the Bin, or the whole Bin
+  const deleteForGood = (path, question) => {
+    if (!window.confirm(`${question}\nThis can't be undone.`)) return;
+    run(async () => {
+      const { not_deleted: kept } = await api(path, { method: 'DELETE' });
+      if (kept.length) throw new Error(`Still in the Bin, because another program is using them:\n${kept.join('\n')}`);
+      setDone('Deleted permanently');
     });
   };
 
@@ -347,8 +382,15 @@ export default function Explorer({ activeId, onOpen, onChange }) {
         {renderChildren(null, [])}
       </div>
 
+      <Bin
+        {...binned}
+        onRestore={restore}
+        onDelete={(item) => deleteForGood(`/bin/${item.id}`, `Delete "${item.name}"${item.type === 'folder' ? ' and everything in it' : ''} permanently?`)}
+        onEmpty={() => deleteForGood('/bin', `Permanently delete everything in the Bin (${binned.items.length})?`)}
+      />
+
       <p aria-live="polite" className="status m-1 px-2 py-0.5 text-[11px] truncate text-[var(--text-2)]">
-        {progress || `Uploads go to ${where}`}
+        {progress || done || `Uploads go to ${where}`}
       </p>
 
       <input ref={fileInput} type="file" multiple hidden onChange={upload} />
@@ -382,7 +424,7 @@ export default function Explorer({ activeId, onOpen, onChange }) {
               )}
               <MenuButton icon={cut} onClick={() => setClipboard({ ...menu, action: 'cut' })}>Cut</MenuButton>
               <MenuButton icon={renameIcon} onClick={() => rename(menu)}>Rename</MenuButton>
-              <MenuButton icon={bin} danger onClick={() => remove(menu)}>Delete</MenuButton>
+              <MenuButton icon={bin} danger onClick={() => remove(menu)}>Move to Bin</MenuButton>
             </>
           )}
         </div>

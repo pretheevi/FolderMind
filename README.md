@@ -45,6 +45,7 @@ Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
+| `bin_items` | One per deleted file or folder: its old folder, old path and when it was deleted |
 
 ### Server code
 
@@ -151,11 +152,15 @@ same server.
 | `GET /items?folder_id=` | Folders and files inside a folder (root if omitted) |
 | `POST /folders/` | Create a folder |
 | `PATCH /folders/{id}/rename`, `/move` | Rename or move a folder |
-| `DELETE /folders/{id}` | Delete a folder and everything in it |
+| `DELETE /folders/{id}` | Move a folder and everything in it to the Bin |
 | `POST /files/upload` | Upload a file (`file`, optional `folder_id`) |
 | `PATCH /files/{id}/rename`, `/move` | Rename or move a file |
 | `POST /files/{id}/copy` | Copy a file with its chunks and rows |
-| `DELETE /files/{id}` | Delete a file |
+| `DELETE /files/{id}` | Move a file to the Bin |
+| `GET /bin` | What is in the Bin, with its old path, newest first |
+| `POST /bin/{id}/restore` | Put an item back where it was |
+| `DELETE /bin/{id}` | Delete one item for good |
+| `DELETE /bin` | Empty the Bin: delete everything in it for good |
 
 ### Preview
 
@@ -288,6 +293,9 @@ The next round, with other words and without the text already seen:
 
 - **Explorer:** folder tree with upload (files or folders), new folder, rename,
   cut, copy, paste, delete, copy path and a name filter.
+- **Bin (`client-2` only):** deleted files and folders wait here, and search and the
+  assistant no longer find them. Restore one to its old folder, which is made again
+  if it is gone, or delete it for good. The Bin itself cannot be deleted.
 - **Tabs:** one click opens a temporary tab; a double-click keeps it.
 - **Excel preview, Original:** the uploaded sheet with merged cells, colours and
   column widths. Click a cell to read all of it.

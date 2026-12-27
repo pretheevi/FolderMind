@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 import psycopg
 
+from db.bin import BIN_ID
 from db.database import DATABASE_URL, get_db
 
 STATEMENTS = [
@@ -82,6 +83,19 @@ STATEMENTS = [
        ON document_chunks (row_id)""",
     # the PDF page a chunk came from; databases made earlier may lack it
     "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS page_number int",
+    # the Bin, and where each deleted item was: old_path holds the folder names,
+    # for when the old folder no longer exists
+    f"INSERT INTO folders (id, name) VALUES ('{BIN_ID}', 'Bin') ON CONFLICT (id) DO NOTHING",
+    """
+    CREATE TABLE IF NOT EXISTS bin_items (
+        file_id       uuid UNIQUE REFERENCES files(id) ON DELETE CASCADE,
+        folder_id     uuid UNIQUE REFERENCES folders(id) ON DELETE CASCADE,
+        old_parent_id uuid REFERENCES folders(id) ON DELETE SET NULL,
+        old_path      text[] NOT NULL,
+        deleted_at    timestamptz NOT NULL DEFAULT now(),
+        CHECK (num_nonnulls(file_id, folder_id) = 1)
+    )
+    """,
 ]
 
 

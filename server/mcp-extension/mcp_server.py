@@ -2,7 +2,7 @@ import json
 from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
-from search.rag import FOLDER_SCOPE, db_session, find_folder
+from search.rag import file_scope, db_session, find_folder
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
 from search.reranker import import_libraries
@@ -113,7 +113,7 @@ def excel_sheet_report(file_name: str, folder_path: str = "") -> str:
     header row, headers, data row count and what looks messy. Use this for "how
     many sheets" and "what columns" questions. file_name is the exact file name."""
     folder_id = folder_id_for(folder_path)
-    scope = FOLDER_SCOPE if folder_id else ""
+    scope = file_scope(folder_id)
     with db_session() as cur:
         files = cur.execute(
             f"SELECT f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",
@@ -143,7 +143,7 @@ def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str]
 def stored_path(file_name: str, folder_path: str) -> str:
     """Where one file is stored. A name used twice is an error, never a guess."""
     folder_id = folder_id_for(folder_path)
-    scope = FOLDER_SCOPE if folder_id else ""
+    scope = file_scope(folder_id)
     with db_session() as cur:
         files = cur.execute(
             f"SELECT f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",

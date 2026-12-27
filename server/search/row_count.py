@@ -6,7 +6,7 @@ from uuid import UUID
 
 from document.doc_loader import DocLoader
 from document.sheet_formatter import format_workbook, row_section
-from search.rag import FOLDER_SCOPE, db_session
+from search.rag import file_scope, db_session
 from document.redact import redact
 
 logger = logging.getLogger("uvicorn.error")
@@ -130,7 +130,7 @@ def count_rows(keywords: list[str], folder_id: UUID | None = None,
         return section if all(p.search(section) for p in patterns) else None
 
     with db_session() as cur:
-        scope = FOLDER_SCOPE if folder_id else ""
+        scope = file_scope(folder_id)
         files = cur.execute(
             f"SELECT f.id, f.display_name, f.disk_path FROM files f WHERE TRUE {scope} "
             "ORDER BY f.display_name;",
