@@ -18,6 +18,10 @@ const KINDS = [
   { ext: ['png', 'jpg', 'jpeg', 'gif', 'webp'], icon: image },
 ];
 
+export const Message = ({ children, error }) => (
+  <p className={`m-0 p-8 text-center text-xs ${error ? 'text-[var(--danger)]' : 'text-[var(--text-3)]'}`}>{children}</p>
+);
+
 export function FileIcon({ name, size = 20 }) {
   const ext = name.split('.').pop().toLowerCase();
   return <PixelIcon icon={KINDS.find((k) => k.ext.includes(ext))?.icon ?? other} size={size} />;

@@ -305,7 +305,9 @@ The next round, with other words and without the text already seen:
 - **PDF and Word preview (`client-2` only):** a PDF opens in the browser's own viewer.
   A Word file is drawn in a locked frame that runs no scripts and loads nothing from
   other servers; the layout is close to Word's, not exact.
-- Other file types have no preview yet.
+- **CSV, JSON, XML, HTML and text preview (`client-2` only):** CSV as a table, JSON
+  and XML on indented lines, HTML as a page in the same locked frame as Word. All but
+  text can also be shown as their source.
 
 ## Claude integration
 
@@ -406,8 +408,9 @@ at once. Its icons are in `client-2/src/icons/` and its colours are at the top o
 
 It also has a **Search** window. Type a question and it lists the passages that
 best answer it, each marked as a strong match, a possible match or "not sure".
-Click one to open the file at that heading (Markdown, Word), page (PDF) or sheet and
-row (Excel). It shows passages from your files, not a written answer.
+Click one to open the file at that heading (Markdown, Word, HTML), page (PDF), row
+(Excel, CSV) or passage (text, JSON, XML). It shows passages from your files, not a
+written answer.
 
 ### Reranker settings
 

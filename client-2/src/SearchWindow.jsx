@@ -17,11 +17,12 @@ function strength(score) {
   return { label: 'Not sure, check it', color: 'var(--text-3)' };
 }
 
+const FILE_LINE = /^File: [^\n]*\n\n/; // the server starts every passage with it
 const plain = (text) => text.replace(/\*\*|__/g, '');
 
 // without the file name and headings, which the result shows above the text
 function body(text) {
-  const rest = text.replace(/^File: [^\n]*\n\n/, '');
+  const rest = text.replace(FILE_LINE, '');
   return plain(rest.replace(/^(#{1,6} [^\n]*\n+)+/, '').trim() || rest);
 }
 
@@ -103,7 +104,8 @@ function Result({ result, onOpen }) {
 
 const EMPTY = { asked: null, results: [], seen: [], more: false, error: '' };
 
-// Finds passages in every file. `onOpen(file, path, location)` shows one on the left.
+// Finds passages in every file. `onOpen(file, path, target)` shows one on the left:
+// `target` is its location and its text.
 export default function SearchWindow({ open, onOpen, onClose }) {
   const [question, setQuestion] = useState('');
   const [folder, setFolder] = useState('');
@@ -195,7 +197,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
   const show = async (result) => {
     const turn = ++opening.current;
     const { file, path } = await locate(result);
-    if (turn === opening.current) onOpen(file, path, result.location); // only the last click
+    if (turn === opening.current) onOpen(file, path, { ...result.location, text: result.text.replace(FILE_LINE, '') }); // only the last click
   };
 
   const { asked, results, more, error } = found;

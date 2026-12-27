@@ -34,6 +34,14 @@
   --outline: #2b2529;
   --bevel-light: #f8f2ec;
   --bevel-dark: #94877f;
+
+  /* JSON files; readable on --surface and on --selected */
+  --json-name: #2143b0;
+  --json-string: #8f1d45;
+  --json-number: #6b3f00;
+  --json-word: #1b5230;
+  --json-brace: #6a2a9c;
+  --json-bracket: #0b5552;
 }
 
 /* set by theme.js */
@@ -62,6 +70,13 @@
   --outline: #0b0a18;
   --bevel-light: #6d5596;
   --bevel-dark: #1b1430;
+
+  --json-name: #ff94ca;
+  --json-string: #a9d4ff;
+  --json-number: #ffd27a;
+  --json-word: #93e3ab;
+  --json-brace: #dcb4ff;
+  --json-bracket: #74e2dc;
 }
 
 body {
@@ -232,6 +247,31 @@ th.found {
   background: var(--surface-2);
   border: 1px solid var(--outline);
   box-shadow: inset 1px 1px var(--bevel-light), inset -1px -1px var(--bevel-dark);
+}
+
+/* JSON files */
+.json-name {
+  color: var(--json-name);
+}
+
+.json-string {
+  color: var(--json-string);
+}
+
+.json-number {
+  color: var(--json-number);
+}
+
+.json-word {
+  color: var(--json-word);
+}
+
+.json-brace {
+  color: var(--json-brace);
+}
+
+.json-bracket {
+  color: var(--json-bracket);
 }
 
 /* Formatted Markdown files */

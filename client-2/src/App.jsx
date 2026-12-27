@@ -1,10 +1,15 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { X } from 'lucide-react';
+import CsvPreview from './CsvPreview';
 import Explorer from './Explorer';
+import { indentJson, indentXml } from './format';
+import HtmlPreview from './HtmlPreview';
+import JsonText from './JsonText';
 import OriginalPreview from './OriginalPreview';
 import PdfPreview from './PdfPreview';
 import SearchWindow from './SearchWindow';
 import SheetPreview from './SheetPreview';
+import TextPreview from './TextPreview';
 import PixelIcon from './PixelIcon';
 import { useTheme } from './theme';
 import { FileIcon } from './ui';
@@ -24,9 +29,11 @@ function Cleaned({ file }) {
   return <SheetPreview file={file} />;
 }
 
+const source = { id: 'source', label: 'Source', title: 'The file as it was written', show: (file) => <TextPreview file={file} /> };
+
 // The ways to look at each kind of file. The first one opens by default, and can
-// go to the `target` of a search result: a sheet and row, a page,
-// or a heading.
+// go to the `target` of a search result: a sheet and row, a page, a
+// heading, or else its text.
 const VIEWS = {
   xlsx: [
     { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
@@ -38,6 +45,23 @@ const VIEWS = {
   ],
   pdf: [{ id: 'original', show: (file, target) => <PdfPreview file={file} target={target} /> }],
   docx: [{ id: 'original', show: (file, target) => <WordPreview file={file} target={target} /> }],
+  txt: [{ id: 'original', show: (file, target) => <TextPreview file={file} target={target} /> }],
+  csv: [
+    { id: 'table', label: 'Table', title: 'The rows as a table', show: (file, target) => <CsvPreview file={file} target={target} /> },
+    source,
+  ],
+  json: [
+    { id: 'indented', label: 'Preview', title: 'On indented lines', show: (file, target) => <TextPreview file={file} target={target} format={indentJson} Text={JsonText} /> },
+    { ...source, show: (file) => <TextPreview file={file} Text={JsonText} /> },
+  ],
+  xml: [
+    { id: 'indented', label: 'Preview', title: 'On indented lines', show: (file, target) => <TextPreview file={file} target={target} format={indentXml} /> },
+    source,
+  ],
+  html: [
+    { id: 'page', label: 'Preview', title: 'The page, without scripts or anything from other sites', show: (file, target) => <HtmlPreview file={file} target={target} /> },
+    source,
+  ],
 };
 
 function Preview({ file, target }) {
