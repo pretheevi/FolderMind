@@ -351,6 +351,11 @@ cd server; .\venv\Scripts\fastapi.exe dev main.py
 cd client; npm install; npm run dev
 ```
 
+`client-2/` is the same app with a retro pixel design, in light and dark. Start it
+the same way from its own folder; it uses <http://localhost:5174>, so both can run
+at once. Its icons are in `client-2/src/icons/` and its colours are at the top of
+`client-2/src/index.css`.
+
 ### Reranker settings
 
 Optional, in `server/.env`:

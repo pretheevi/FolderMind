@@ -1,0 +1,326 @@
+@import "tailwindcss";
+@import "@fontsource/pixelify-sans/400.css";
+@import "@fontsource/pixelify-sans/500.css";
+@import "@fontsource/pixelify-sans/600.css";
+
+/* A retro desktop. The light colours are measured from the "Dear OS" picture:
+   blue desktop, warm grey windows, navy and pink title bars. The dark ones are
+   from the pixel icon set: near-black, purple and pale pink. */
+:root {
+  color-scheme: light;
+  --pixel: "Pixelify Sans", Tahoma, Verdana, sans-serif;
+  --reading: Tahoma, Verdana, "Segoe UI", sans-serif; /* names, tables and long text */
+
+  --bg: #8eacd0;
+  --weave: #ffffff14;
+  --menubar: #e3d8c8;
+  --surface: #f5efea;
+  --surface-2: #d1c7bf;
+  --hover: #ecdcd9;
+  --selected: #eabfc6;
+  --border: #b3a69e;
+  --text: #1c191d;
+  --text-2: #463e42;
+  --text-3: #574e52;
+  --accent: #172d76;
+  --danger: #98203b;
+  --folder: #7a4a00;
+  --drawn: #3d62b8;
+
+  --titlebar: #172d76;
+  --pink: #c97d8f;
+  --on-pink: #1c191d;
+  --outline: #2b2529;
+  --bevel-light: #f8f2ec;
+  --bevel-dark: #94877f;
+}
+
+/* set by theme.js */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #121235;
+  --weave: #9f98c70d;
+  --menubar: #32213a;
+  --surface: #1e1c27;
+  --surface-2: #32264a;
+  --hover: #3a2c55;
+  --selected: #5a3078;
+  --border: #55407a;
+  --text: #fedade;
+  --text-2: #cfc4e6;
+  --text-3: #b3a8d2;
+  --accent: #f7a8cf;
+  --danger: #ff8fa6;
+  --folder: #ffd27a;
+  --drawn: #6fb6f2;
+
+  --titlebar: #351651;
+  --pink: #8841a4;
+  --on-pink: #ffffff;
+  --outline: #0b0a18;
+  --bevel-light: #6d5596;
+  --bevel-dark: #1b1430;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--reading);
+}
+
+/* titles and buttons only: it is hard to tell some letters and digits apart */
+.menubar,
+.titlebar h2,
+.btn,
+.pixel {
+  font-family: var(--pixel);
+}
+
+.desktop {
+  background: repeating-linear-gradient(0deg, var(--weave) 0 1px, transparent 1px 3px), var(--bg);
+}
+
+.menubar {
+  background: var(--menubar);
+  border-bottom: 2px solid var(--outline);
+}
+
+.window {
+  padding: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+  box-shadow:
+    inset 1px 1px var(--bevel-light),
+    inset -1px -1px var(--bevel-dark),
+    3px 3px 0 #0000002e;
+}
+
+.titlebar {
+  height: 1.75rem;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  background: var(--titlebar);
+  color: #fff;
+}
+
+.titlebar.pink {
+  background: var(--pink);
+  color: var(--on-pink);
+}
+
+.btn {
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+  box-shadow: inset 1px 1px var(--bevel-light), inset -1px -1px var(--bevel-dark);
+}
+
+.btn:enabled:hover {
+  background: var(--hover);
+}
+
+.btn.pressed,
+.btn:enabled:active {
+  background: var(--selected);
+  box-shadow: inset 1px 1px var(--bevel-dark), inset -1px -1px var(--bevel-light);
+}
+
+.sunken {
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  box-shadow: -1px -1px var(--bevel-dark), 1px 1px var(--bevel-light);
+}
+
+.status {
+  border: 1px solid;
+  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+}
+
+.tab,
+.sheet-tab {
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+}
+
+.tab {
+  margin-right: 2px;
+  border-bottom: 0;
+  box-shadow: inset 1px 1px var(--bevel-light);
+}
+
+.sheet-tab {
+  margin-right: 2px;
+  border-top: 0;
+}
+
+.tab.active,
+.sheet-tab.active {
+  background: var(--surface);
+}
+
+.tab.active {
+  box-shadow: inset 0 3px var(--pink);
+}
+
+.sheet-tab.active {
+  box-shadow: inset 0 -3px var(--pink);
+}
+
+.sheet-tab:not(.active):hover {
+  background: var(--hover);
+}
+
+/* the + and - boxes of the folder tree */
+.expander {
+  position: relative;
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--text-3);
+  background:
+    linear-gradient(var(--text) 0 0) center / 5px 1px no-repeat,
+    linear-gradient(var(--text) 0 0) center / 1px 5px no-repeat,
+    var(--surface);
+}
+
+.expander.open {
+  background:
+    linear-gradient(var(--text) 0 0) center / 5px 1px no-repeat,
+    var(--surface);
+}
+
+:focus-visible {
+  outline: 2px dotted var(--accent);
+  outline-offset: -3px;
+}
+
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: var(--hover);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+  box-shadow: inset 1px 1px var(--bevel-light), inset -1px -1px var(--bevel-dark);
+}
+
+/* Formatted Markdown files */
+.markdown {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 4rem;
+  font-family: var(--reading);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.75em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown h1 {
+  font-size: 1.6rem;
+}
+
+.markdown h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.25rem;
+}
+
+.markdown h3 {
+  font-size: 1.05rem;
+}
+
+.markdown :is(p, ul, ol, pre, blockquote, .markdown-table) {
+  margin: 0 0 1em;
+}
+
+.markdown :is(ul, ol) {
+  padding-left: 1.6em;
+}
+
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
+.markdown li > :is(ul, ol) {
+  margin: 0.25em 0;
+}
+
+.markdown .contains-task-list {
+  padding-left: 0.25em;
+  list-style: none;
+}
+
+.markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.markdown hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.markdown blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--border);
+  color: var(--text-2);
+}
+
+.markdown code {
+  padding: 0.15em 0.35em;
+  background: var(--surface-2);
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown-table {
+  overflow-x: auto;
+}
+
+.markdown :is(th, td) {
+  min-width: 6rem;
+  padding: 0.4em 0.75em;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
