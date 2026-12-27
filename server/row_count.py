@@ -5,6 +5,7 @@ import re
 from uuid import UUID
 
 from document.doc_loader import DocLoader
+from document.sheet_formatter import format_workbook, row_section
 from rag import FOLDER_SCOPE, db_session
 from redact import redact
 
@@ -40,10 +41,27 @@ def parse_fields(section: str) -> dict[str, str]:
     return fields
 
 
-def _entry(where: dict, section: str, pattern: re.Pattern | None, full: bool,
-           fields: list[str] | None) -> dict:
+def _table_rows(path: str):
+    """(where, text, labelled parts) for every row of a spreadsheet."""
+    if path.lower().endswith(".xlsx"):  # clean rows already have their parts
+        for sheet in format_workbook(path):
+            for number, data in sheet["rows"]:
+                parts = {
+                    _field_name(k): redact(f"{k}: {v}")[len(k) + 2:]
+                    for k, v in data.items()
+                }
+                yield ({"sheet": sheet["name"], "row": number},
+                       redact(row_section(sheet["name"], number, data)), parts)
+        return
+    for number, section in enumerate(DocLoader(path).load_sections(), start=1):
+        section = redact(section)
+        yield {"sheet": None, "row": number}, section, parse_fields(section)
+
+
+def _entry(where: dict, section: str, parts: dict, pattern: re.Pattern | None,
+           full: bool, fields: list[str] | None) -> dict:
     if fields:  # exactly what was asked for; "file" means the file name
-        available = {**parse_fields(section), **where, "file": where["source"]}
+        available = {**parts, **where, "file": where["source"]}
         return {name: available.get(name) for name in map(_field_name, fields)}
     content = {"text": section} if full else {"snippet": _snippet(section, pattern)}
     return {**where, **content}
@@ -70,18 +88,22 @@ def count_rows(keywords: list[str], folder_id: UUID | None = None,
     rows, other_files, unreadable = [], [], []
     for file in files:
         name, path = file["display_name"], file["disk_path"]
+        is_table = path.lower().endswith(TABLE_TYPES)
         try:
-            sections = [redact(s) for s in DocLoader(path).load_sections()]
+            if is_table:
+                table = list(_table_rows(path))
+            else:
+                sections = [redact(s) for s in DocLoader(path).load_sections()]
         except (OSError, ValueError):
             logger.exception("%s: could not read for counting", name)
             unreadable.append(name)
             continue
 
-        found = [
-            (number, section) for number, section in enumerate(sections, start=1)
-            if all(pattern.search(section) for pattern in patterns)
-        ]
-        if not path.lower().endswith(TABLE_TYPES):
+        if not is_table:
+            found = [
+                (number, section) for number, section in enumerate(sections, start=1)
+                if all(pattern.search(section) for pattern in patterns)
+            ]
             if found:  # not a table, so these are not counted as rows
                 other_files.append({
                     "source": name,
@@ -94,15 +116,10 @@ def count_rows(keywords: list[str], folder_id: UUID | None = None,
                 })
             continue
 
-        for number, section in found:
-            label = re.match(r"## Sheet: (.+)\n## Row (\d+)", section)
-            where = {
-                "source": name,
-                "sheet": label.group(1) if label else None,
-                "row": int(label.group(2)) if label else number,
-            }
-            rows.append(_entry(where, section, patterns[0] if patterns else None,
-                               full, fields))
+        for where, section, parts in table:
+            if all(pattern.search(section) for pattern in patterns):
+                rows.append(_entry({"source": name, **where}, section, parts,
+                                   patterns[0] if patterns else None, full, fields))
 
     return {
         "total": len(rows),

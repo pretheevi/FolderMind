@@ -10,8 +10,10 @@ from fastapi import Depends, APIRouter, File, Form, HTTPException, UploadFile, B
 from database import DB, get_db
 from document.doc_loader import DocLoader
 from document.doc_validator import DocumentValidator
+from document.sheet_formatter import format_workbook, row_section
 from file_folder_query import FileFolderHandler
 from rag import index_file_in_background
+from sheet_report import sheet_report
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -60,7 +62,15 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
 
         try:
             DocumentValidator(temporary_disk_path).validate()
-            sections = DocLoader(temporary_disk_path).load_sections()
+            sheets = None
+            if file_extension.lower() == ".xlsx":
+                sheets = format_workbook(temporary_disk_path)
+                sections = [
+                    row_section(sheet["name"], number, data)
+                    for sheet in sheets for number, data in sheet["rows"]
+                ]
+            else:
+                sections = DocLoader(temporary_disk_path).load_sections()
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         if not sections:
@@ -88,6 +98,7 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             file_id,
             filename,
             sections,
+            sheets,
         )
         return row
     finally:
@@ -97,6 +108,19 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
 
 
 
+
+
+# What the indexer sees in each sheet of an Excel file, and what looks messy
+@router.get("/{file_id}/sheet-report")
+def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
+    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    if not file["disk_path"].lower().endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="Sheet reports are only for .xlsx files.")
+    try:
+        sheets = sheet_report(file["disk_path"])
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=422, detail="Could not read this file.") from error
+    return {"file": file["display_name"], "sheet_count": len(sheets), "sheets": sheets}
 
 
 @router.patch("/{file_id}/rename")

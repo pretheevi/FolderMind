@@ -1,9 +1,10 @@
 import json
 
 from mcp.server.fastmcp import FastMCP
-from rag import find_folder, retrieve
+from rag import FOLDER_SCOPE, db_session, find_folder, retrieve
 from redact import redact
 from row_count import count_rows
+from sheet_report import sheet_report
 
 mcp = FastMCP("foldermind")
 LISTED_ROWS = 100
@@ -41,6 +42,25 @@ def count_test_cases(keywords: list[str], folder_path: str = "", full: bool = Fa
     result = count_rows(keywords, folder_id_for(folder_path), full, fields)
     result["rows"] = result["rows"][:10 if full else LISTED_ROWS]  # keep the reply readable
     return json.dumps(result, ensure_ascii=False)
+
+
+@mcp.tool()
+def excel_sheet_report(file_name: str, folder_path: str = "") -> str:
+    """List every sheet of an Excel file, empty and hidden ones included, with its
+    header row, headers, data row count and what looks messy. Use this for "how
+    many sheets" and "what columns" questions. file_name is the exact file name."""
+    folder_id = folder_id_for(folder_path)
+    scope = FOLDER_SCOPE if folder_id else ""
+    with db_session() as cur:
+        files = cur.execute(
+            f"SELECT f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",
+            {"name": file_name, "folder": folder_id},
+        ).fetchall()
+    reports = [
+        {"file": file_name, "sheets": sheet_report(file["disk_path"])}
+        for file in files if file["disk_path"].lower().endswith(".xlsx")
+    ]
+    return json.dumps(reports, ensure_ascii=False) if reports else "No Excel file with that name."
 
 
 if __name__ == "__main__":

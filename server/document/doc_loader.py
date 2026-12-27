@@ -278,6 +278,20 @@ class DocLoader:
         return "".join(text)
 
     def _load_xlsx(self) -> list[str]:
+        # imported here because the formatter reads workbooks through this class
+        from document.sheet_formatter import format_workbook, row_section
+
+        sections = [
+            row_section(sheet["name"], number, data)
+            for sheet in format_workbook(self.file_path)
+            for number, data in sheet["rows"]
+        ]
+        if not sections:
+            raise ValueError("XLSX workbook contains no data.")
+        return sections
+
+    def load_workbook(self) -> tuple[list[str], list[tuple]]:
+        """Shared strings and every sheet as (name, hidden, worksheet XML)."""
         try:
             with zipfile.ZipFile(self.file_path) as archive:
                 names = set(archive.namelist())
@@ -315,12 +329,10 @@ class DocLoader:
                         )
 
                     worksheet = ET.fromstring(archive.read(worksheet_path))
-                    rows = self._xlsx_rows(worksheet, shared_strings)
-                    sheets.extend(f"## Sheet: {sheet_name}\n{row}" for row in rows)
+                    hidden = sheet.get("state", "visible") != "visible"
+                    sheets.append((sheet_name, hidden, worksheet))
 
-                if not sheets:
-                    raise ValueError("XLSX workbook contains no data.")
-                return sheets
+                return shared_strings, sheets
         except zipfile.BadZipFile as error:
             raise ValueError("Invalid XLSX file: not a valid Office document.") from error
         except KeyError as error:
@@ -345,67 +357,45 @@ class DocLoader:
         ]
 
     @staticmethod
-    def _xlsx_rows(
-        worksheet: ET.Element,
-        shared_strings: list[str],
-    ) -> list[str]:
-        output = []
-        headers: dict[str, str] = {}
-        for row in worksheet.findall(f".//{SHEET_NS}row"):
-            cells = []
-            for cell in row.findall(f"{SHEET_NS}c"):
-                reference = cell.get("r", "cell")
-                value_element = cell.find(f"{SHEET_NS}v")
-                value = value_element.text if value_element is not None else ""
-                cell_type = cell.get("t")
+    def row_cells(row: ET.Element, shared_strings: list[str]) -> list[tuple]:
+        """The filled cells of a row as (column, reference, value)."""
+        cells = []
+        for cell in row.findall(f"{SHEET_NS}c"):
+            reference = cell.get("r", "cell")
+            value_element = cell.find(f"{SHEET_NS}v")
+            value = value_element.text if value_element is not None else ""
+            cell_type = cell.get("t")
 
-                if cell_type == "s" and value:
-                    try:
-                        value = shared_strings[int(value)]
-                    except (ValueError, IndexError) as error:
-                        raise ValueError(
-                            f"XLSX cell {reference} has an invalid shared-string index."
-                        ) from error
-                elif cell_type == "inlineStr":
-                    inline_string = cell.find(f"{SHEET_NS}is")
-                    value = (
-                        "".join(
-                            node.text or ""
-                            for node in inline_string.iter(f"{SHEET_NS}t")
-                        )
-                        if inline_string is not None
-                        else ""
+            if cell_type == "s" and value:
+                try:
+                    value = shared_strings[int(value)]
+                except (ValueError, IndexError) as error:
+                    raise ValueError(
+                        f"XLSX cell {reference} has an invalid shared-string index."
+                    ) from error
+            elif cell_type == "inlineStr":
+                inline_string = cell.find(f"{SHEET_NS}is")
+                value = (
+                    "".join(
+                        node.text or ""
+                        for node in inline_string.iter(f"{SHEET_NS}t")
                     )
-                elif cell_type == "b":
-                    value = "TRUE" if value == "1" else "FALSE"
+                    if inline_string is not None
+                    else ""
+                )
+            elif cell_type == "b":
+                value = "TRUE" if value == "1" else "FALSE"
 
-                formula = cell.find(f"{SHEET_NS}f")
-                if formula is not None and formula.text:
-                    formula_text = f"={formula.text}"
-                    value = (
-                        f"{value} (formula: {formula_text})"
-                        if value
-                        else formula_text
-                    )
+            formula = cell.find(f"{SHEET_NS}f")
+            if formula is not None and formula.text:
+                formula_text = f"={formula.text}"
+                value = (
+                    f"{value} (formula: {formula_text})"
+                    if value
+                    else formula_text
+                )
 
-                value = (value or "").strip()
-                if value:  # styled but empty cells would only add noise
-                    cells.append((re.sub(r"\d", "", reference), reference, value))
-
-            if not cells:
-                continue
-            # use the column title as the label once the header row is known
-            line = "\n".join(
-                f"{headers.get(column, reference)}: {value}"
-                for column, reference, value in cells
-            )
-            # this line is a heading, so every piece of a long row repeats it
-            title = [f"Row {row.get('r', '?')}"]
-            for column, _, value in cells:
-                header = headers.get(column, "")
-                if re.search(r"^tc ?(#|id|no)|test case|scenario|jira title", header, re.I):
-                    title.append(f"{header}: {' '.join(value.split())[:150]}")
-            output.append(f"## {' | '.join(title[:3])}\n{line}")
-            if not headers and len(cells) >= 3:
-                headers = {c: " ".join(v.split())[:40] for c, _, v in cells}
-        return output
+            value = (value or "").strip()
+            if value:  # styled but empty cells would only add noise
+                cells.append((re.sub(r"\d", "", reference), reference, value))
+        return cells

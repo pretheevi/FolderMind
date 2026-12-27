@@ -100,14 +100,38 @@ class FileFolderHandler:
             original["file_type"],
             original["size_bytes"],
         )
+        ids = {"new": new_file_id, "old": original["id"]}
         self.db.execute(
             """
-            INSERT INTO document_chunks (file_id, chunk_index, chunk_text, embedding)
-            SELECT %s, chunk_index, chunk_text, embedding
-            FROM document_chunks
-            WHERE file_id = %s;
+            INSERT INTO sheets (file_id, name, position, hidden, header_rows, columns)
+            SELECT %(new)s, name, position, hidden, header_rows, columns
+            FROM sheets WHERE file_id = %(old)s;
             """,
-            (new_file_id, original["id"]),
+            ids,
+        )
+        self.db.execute(
+            """
+            INSERT INTO sheet_rows (sheet_id, row_number, data)
+            SELECT n.id, r.row_number, r.data
+            FROM sheet_rows r
+            JOIN sheets o ON o.id = r.sheet_id AND o.file_id = %(old)s
+            JOIN sheets n ON n.position = o.position AND n.file_id = %(new)s;
+            """,
+            ids,
+        )
+        # each copied chunk points at the copy of its row
+        self.db.execute(
+            """
+            INSERT INTO document_chunks (file_id, chunk_index, chunk_text, embedding, row_id)
+            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id
+            FROM document_chunks c
+            LEFT JOIN sheet_rows r ON r.id = c.row_id
+            LEFT JOIN sheets o ON o.id = r.sheet_id
+            LEFT JOIN sheets n ON n.file_id = %(new)s AND n.position = o.position
+            LEFT JOIN sheet_rows nr ON nr.sheet_id = n.id AND nr.row_number = r.row_number
+            WHERE c.file_id = %(old)s;
+            """,
+            ids,
         )
         # a copy has chunks only if the original had finished indexing
         status = "ready" if original.get("index_status") == "ready" else "failed"

@@ -6,6 +6,7 @@ import urllib.request
 from contextlib import contextmanager
 from uuid import UUID
 from dotenv import load_dotenv
+from psycopg.types.json import Jsonb
 from database import get_db
 from document.doc_chunk import DocumentChunker
 import re
@@ -47,17 +48,51 @@ def set_status(file_id: UUID, status: str) -> None:
         cur.execute("UPDATE files SET index_status = %s WHERE id = %s;", (status, file_id))
 
 
-def index_file_in_background(file_id: UUID, filename: str, sections: list[str]):
+def index_file_in_background(file_id: UUID, filename: str, sections: list[str],
+                             sheets: list[dict] | None = None):
     try:
-        index_file(file_id, filename, sections)
+        index_file(file_id, filename, sections, sheets)
     except Exception:
         logger.exception("%s: indexing failed", filename)
         set_status(file_id, "failed")
 
 
-def index_file(file_id: UUID, filename: str, sections: list[str]):
+def save_sheets(cur, file_id: UUID, sheets: list[dict]) -> list[int]:
+    """Save sheets and their rows; return the row ids in sheet and row order."""
+    row_ids = []
+    for sheet in sheets:
+        sheet_id = cur.execute(
+            """
+            INSERT INTO sheets (file_id, name, position, hidden, header_rows, columns)
+            VALUES (%s, %s, %s, %s, %s::int[], %s::text[]) RETURNING id;
+            """,
+            (file_id, sheet["name"], sheet["position"], sheet["hidden"],
+             sheet["header_rows"], sheet["columns"]),
+        ).fetchone()["id"]
+        for number, data in sheet["rows"]:
+            row_ids.append(cur.execute(
+                """
+                INSERT INTO sheet_rows (sheet_id, row_number, data)
+                VALUES (%s, %s, %s) RETURNING id;
+                """,
+                (sheet_id, number, Jsonb(data)),
+            ).fetchone()["id"])
+    return row_ids
+
+
+def index_file(file_id: UUID, filename: str, sections: list[str],
+               sheets: list[dict] | None = None):
     started = time.perf_counter()
-    chunks = document_chunker.chunk_document(sections, filename)
+    # a spreadsheet is chunked row by row, so each chunk knows its row
+    chunks, rows_of_chunks = [], []
+    if sheets is None:
+        chunks = document_chunker.chunk_document(sections, filename)
+        rows_of_chunks = [None] * len(chunks)
+    else:
+        for position, section in enumerate(sections):
+            parts = document_chunker.chunk_document([section], filename)
+            chunks += parts
+            rows_of_chunks += [position] * len(parts)
     if not chunks:
         set_status(file_id, "failed")
         return
@@ -87,13 +122,16 @@ def index_file(file_id: UUID, filename: str, sections: list[str]):
 
     save_started = time.perf_counter()
     with db_session() as cur:
+        row_ids = save_sheets(cur, file_id, sheets) if sheets is not None else []
         for idx, (text_chunk, embedding) in enumerate(zip(chunks, embeddings)):
+            row = rows_of_chunks[idx]
             cur.execute(
                 """
-                INSERT INTO document_chunks (file_id, chunk_index, chunk_text, embedding)
-                VALUES (%s, %s, %s, %s);
+                INSERT INTO document_chunks (file_id, chunk_index, chunk_text, embedding, row_id)
+                VALUES (%s, %s, %s, %s, %s);
                 """,
-                (file_id, idx, text_chunk, embedding),
+                (file_id, idx, text_chunk, embedding,
+                 None if row is None else row_ids[row]),
             )
         # same transaction, so "ready" always means the chunks are saved
         cur.execute("UPDATE files SET index_status = 'ready' WHERE id = %s;", (file_id,))
