@@ -1,0 +1,6 @@
+{"suppliers": [
+ {"name": "Old Mill", "brings": "strong flour, rye flour and oats", "days": "Wednesday", "smallest_order": "200 kg", "notice": "Order by Monday noon"},
+ {"name": "Green Valley Dairy", "brings": "butter, milk and cream", "days": "Monday, Wednesday and Friday", "smallest_order": "none", "notice": "Order the day before by 14:00"},
+ {"name": "Sunny Grove", "brings": "almonds, lemons and dried fruit", "days": "Thursday", "smallest_order": "25 kg", "notice": "Order one week ahead"},
+ {"name": "Hen House Farm", "brings": "eggs", "days": "Tuesday and Friday", "smallest_order": "10 trays", "notice": "Order two days ahead"},
+ {"name": "Paper Boat Packaging", "brings": "bags, cake boxes and labels", "days": "first Tuesday of the month", "smallest_order": "500 pieces", "notice": "Printed boxes need three weeks"}]}

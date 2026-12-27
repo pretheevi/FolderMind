@@ -1,0 +1,30 @@
+[
+  {"kind": "direct", "question": "When does the Hill shop open and close?", "file": "Hill shop handbook.md", "text": "Open every day, 6:30 to 17:30"},
+  {"kind": "direct", "question": "How many days of holiday do staff get each year?", "file": "Staff guide.md", "text": "Everyone has 28 days a year"},
+  {"kind": "direct", "question": "At what temperature is the rye loaf baked?", "file": "Recipes.md", "text": "Bake it in a tin at 210 °C"},
+  {"kind": "direct", "question": "Who supplies the eggs?", "file": "Suppliers.json", "text": "Hen House Farm"},
+  {"kind": "direct", "question": "What temperature should the freezers be?", "file": "Food safety.html", "text": "Keep freezers at -18 °C"},
+
+  {"kind": "reworded", "question": "A shopper left their mobile behind. What do I do with it?", "file": "Hill shop handbook.md", "text": "Hand in phones and wallets"},
+  {"kind": "reworded", "question": "I threw up last night, may I come to work today?", "file": "Staff guide.md", "text": "48 hours after the last symptoms"},
+  {"kind": "reworded", "question": "Why is grease running out of my pastry in the oven?", "file": "Recipes.md", "text": "If butter leaks out during baking"},
+  {"kind": "reworded", "question": "What can I make so that extra sourdough culture is not wasted?", "file": "Recipes.md", "text": "best use for starter you would otherwise throw away"},
+  {"kind": "reworded", "question": "Can I wear my jewellery while making bread?", "file": "Staff guide.md", "text": "No rings except a plain band"},
+  {"kind": "reworded", "question": "The payment terminal stops working when it is misty", "file": "Harbour shop handbook.md", "text": "The card reader loses its signal in fog"},
+
+  {"kind": "look-alike", "question": "What does fault E3 mean on the rack oven?", "file": "Oven manual.md", "text": "E3 means that the fan is blocked"},
+  {"kind": "look-alike", "question": "Oven one shows E7. What is wrong?", "file": "Oven manual.md", "text": "E7 means that the lower element has failed"},
+  {"kind": "look-alike", "question": "How much money should be in the till at the start of the day at the Harbour shop?", "file": "Harbour shop handbook.md", "text": "which is always 150"},
+  {"kind": "look-alike", "question": "What happens to unsold bread at the Hill shop?", "file": "Hill shop handbook.md", "text": "Unsold bread is sliced and frozen"},
+  {"kind": "look-alike", "question": "Was the Harbour shop's coffee grinder approved in the end?", "file": "Meeting notes.txt", "text": "The coffee grinder for the Harbour shop was approved"},
+
+  {"kind": "spreadsheet", "question": "What was the note on order MB-238?", "file": "Orders and repairs.xlsx", "text": "Wrong address, driver went to the old building"},
+  {"kind": "spreadsheet", "question": "Which order was called off after water got into the customer's kitchen?", "file": "Orders and repairs.xlsx", "text": "Cancelled because the kitchen flooded"},
+  {"kind": "spreadsheet", "question": "How did we fix the machine that made cloudy glasses?", "file": "Orders and repairs.xlsx", "text": "Filled up the salt"},
+  {"kind": "spreadsheet", "question": "Which customer must not have nuts near their order?", "file": "Orders and repairs.xlsx", "text": "Asked for no nuts anywhere near this order"},
+
+  {"kind": "no answer", "question": "What is the wifi password for guests?"},
+  {"kind": "no answer", "question": "How do I renew a passport?"},
+  {"kind": "no answer", "question": "Which bank does the bakery use?"},
+  {"kind": "no answer", "question": "How do we make baguettes?"}
+]

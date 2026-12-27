@@ -56,6 +56,7 @@ Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 | `search/` | Indexing, search, reranking, counting and row queries |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
+| `evaluation/` | Made-up files and questions that measure search quality |
 
 ## Chunking
 
@@ -393,9 +394,9 @@ at once. Its icons are in `client-2/src/icons/` and its colours are at the top o
 `client-2/src/index.css`.
 
 It also has a **Search** window. Type a question and it lists the passages that
-best answer it, each marked as a strong, possible or weak match. Click one to open
-the file at that heading (Markdown) or sheet and row (Excel). It shows passages
-from your files, not a written answer.
+best answer it, each marked as a strong match, a possible match or "not sure".
+Click one to open the file at that heading (Markdown) or sheet and row (Excel). It
+shows passages from your files, not a written answer.
 
 ### Reranker settings
 
@@ -452,6 +453,28 @@ cd server; .\venv\Scripts\python.exe -m unittest
 The tests use fake models, so nothing is downloaded. Database tests use temporary
 tables that are rolled back, and are skipped if PostgreSQL is not reachable.
 
+### Search quality
+
+```powershell
+cd server; .\venv\Scripts\python.exe -m evaluation.run
+```
+
+This asks 24 fixed questions about nine made-up bakery files (164 passages) with the
+real models, in temporary tables. Twenty questions have a known right passage, and
+four cannot be answered from the files. The questions were written before the first
+run and not changed after it. Result on 27 December 2026:
+
+| | Right passage first | In the top 5 |
+|---|---|---|
+| With reranking (the default) | 19 of 20 | 20 of 20 |
+| Without reranking | 18 of 20 | 20 of 20 |
+
+- This is a small, tidy set, so expect less on many large, messy files. One question
+  more or less is not a real difference, so it does not prove that reranking helps.
+- **A low score does not mean a wrong passage.** All four unanswerable questions
+  scored low, but so did four right answers whose question used other words than the
+  file. So the app labels them "Not sure, check it", not as wrong.
+
 ## Pros and cons
 
 ### Pros
@@ -483,9 +506,7 @@ tables that are rolled back, and are skipped if PostgreSQL is not reachable.
   uploaded again.
 - **Reranking makes each search slower,** and a score is a model's opinion, not
   proof that the text answers the question.
-- **Retrieval quality is only lightly measured:** 15 questions, run by hand and not
-  part of the automated tests.
-- **Setup is partly manual:** there is no script for the base tables.
+- **Search quality is measured on a small set only:** 24 questions about made-up files.
 - Images, charts and scanned PDFs are not read.
 
 ## Data

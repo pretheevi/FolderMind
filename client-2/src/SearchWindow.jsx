@@ -8,12 +8,13 @@ const LIMIT = 5; // matches per request
 const NARROWEST = 280;
 
 // The score is how well a passage answers the question, from 0 to 1. It is
-// missing when the server could not use its reranking model.
+// missing when the server could not use its reranking model. A low score does not
+// mean a wrong passage: right ones score low when the question uses other words.
 function strength(score) {
   if (score === null) return null;
   if (score >= 0.5) return { label: 'Strong match', color: 'var(--good)' };
   if (score >= 0.02) return { label: 'Possible match', color: 'var(--folder)' };
-  return { label: 'Weak match', color: 'var(--text-3)' };
+  return { label: 'Not sure, check it', color: 'var(--text-3)' };
 }
 
 const plain = (text) => text.replace(/\*\*|__/g, '');
@@ -197,10 +198,10 @@ export default function SearchWindow({ open, onOpen, onClose }) {
   };
 
   const { asked, results, more, error } = found;
-  const weak = results.length > 0 && results.every((r) => r.score !== null && r.score < 0.02);
+  const unsure = results.length > 0 && results.every((r) => r.score !== null && r.score < 0.02);
   const note = busy
     ? 'Searching…'
-    : error || (asked && (!results.length ? 'Nothing found.' : weak ? 'Nothing matches closely. These are the nearest passages.' : `${results.length} passages, best first`));
+    : error || (asked && (!results.length ? 'Nothing found.' : unsure ? 'Not sure these answer it. Here are the closest passages.' : `${results.length} passages, best first`));
 
   return (
     <section
@@ -236,7 +237,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
         <ol className="m-0 p-0 list-none">
           {results.map((r) => <Result key={r.chunk_id} result={r} onOpen={show} />)}
         </ol>
-        {more && !weak && (
+        {more && (
           <button type="button" disabled={busy} onClick={() => run(asked, found)} className="btn m-2 px-3 py-1 text-sm cursor-pointer disabled:opacity-40">
             More results
           </button>
