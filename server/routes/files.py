@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Optional
 from uuid import UUID, uuid4
 
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from fastapi import Depends, APIRouter, File, Form, HTTPException, UploadFile, BackgroundTasks
 
@@ -121,6 +122,15 @@ def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
     except (OSError, ValueError) as error:
         raise HTTPException(status_code=422, detail="Could not read this file.") from error
     return {"file": file["display_name"], "sheet_count": len(sheets), "sheets": sheets}
+
+
+# The stored file itself, for the preview. Unlike search, nothing is masked.
+@router.get("/{file_id}/content")
+def file_content(file_id: UUID, db: DB = Depends(get_db)):
+    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    if not os.path.exists(file["disk_path"]):
+        raise HTTPException(status_code=404, detail="The stored file is missing.")
+    return FileResponse(file["disk_path"], filename=file["display_name"])
 
 
 @router.patch("/{file_id}/rename")

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from rag import find_folder, retrieve
 from redact import redact
 from row_count import count_rows
+from row_query import query_rows
 
 router = APIRouter()
 
@@ -45,6 +46,26 @@ def count(body: CountRequest):
     for file in result["other_files"]:
         file["sections"] = file["sections"][: body.limit]
     return result
+
+
+class RowsRequest(Scope):
+    file: str = ""  # exact file name
+    sheet: str = ""
+    where: dict[str, str] = {}  # column name: exact value, "" for blank
+    keywords: list[str] = []  # a row must contain all of them
+    group_by: str = ""  # count the matches for each value of this column
+    fields: Optional[list[str]] = None  # only these columns
+    limit: int = Field(50, ge=0)  # rows to list; the total is always exact
+
+
+# Exact filtering and counting of spreadsheet rows, from the saved sheet_rows
+@router.post("/rows")
+def rows(body: RowsRequest):
+    try:
+        return query_rows(body.resolve(), body.file, body.sheet, body.where,
+                          body.keywords, body.group_by, body.fields, body.limit)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 # Matched chunks and their neighbours, for an AI assistant to answer from

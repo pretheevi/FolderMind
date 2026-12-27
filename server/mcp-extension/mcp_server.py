@@ -4,6 +4,7 @@ from mcp.server.fastmcp import FastMCP
 from rag import FOLDER_SCOPE, db_session, find_folder, retrieve
 from redact import redact
 from row_count import count_rows
+from row_query import query_rows
 from sheet_report import sheet_report
 
 mcp = FastMCP("foldermind")
@@ -61,6 +62,20 @@ def excel_sheet_report(file_name: str, folder_path: str = "") -> str:
         for file in files if file["disk_path"].lower().endswith(".xlsx")
     ]
     return json.dumps(reports, ensure_ascii=False) if reports else "No Excel file with that name."
+
+
+@mcp.tool()
+def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str] | None = None,
+                     keywords: list[str] | None = None, group_by: str = "",
+                     fields: list[str] | None = None, folder_path: str = "",
+                     limit: int = 50) -> str:
+    """Filter, count and group Excel rows by column, such as where={"Method": "GET"}
+    or group_by="Status". Values match exactly ("" means blank). The total and groups
+    are exact; only `limit` rows are listed (at most 100). Get sheet and column names
+    from excel_sheet_report. Files named in not_loaded are not included in the total."""
+    result = query_rows(folder_id_for(folder_path), file_name, sheet, where, keywords,
+                        group_by, fields, min(max(limit, 0), 100))
+    return json.dumps(result, ensure_ascii=False)
 
 
 if __name__ == "__main__":

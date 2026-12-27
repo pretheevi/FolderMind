@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from database import DB, get_db
 from file_folder_query import FileFolderHandler
 from migrate import migrate
-from routes import files, folders, search
+from routes import files, folders, preview, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -40,6 +40,7 @@ class InitializeServerAndDatabase:
 
         # 2. File routes
         self.api.include_router(prefix="/files", router=files.router)
+        self.api.include_router(prefix="/files", router=preview.router)
 
         # 3. Folder routes
         self.api.include_router(prefix="/folders", router=folders.router)
