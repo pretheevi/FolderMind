@@ -20,8 +20,14 @@ requests from this address only.
 
 | File | What |
 |---|---|
-| `App.jsx` | The page: tabs, and which preview each file type gets |
-| `Explorer.jsx`, `Bin.jsx` | Folder tree and deleted files |
+| `App.jsx` | The desktop: which apps exist and which are open, minimized or on top |
+| `Desktop.jsx`, `AppWindow.jsx` | Desktop icons and taskbar; the frame of an app |
+| `RagApp.jsx` | FolderMind RAG: folder tree, open files and search |
+| `FileExplorer.jsx` | File Explorer: one folder at a time, with big icons |
+| `useFiles.js` | Folders, files and the Bin, and every change to them. Both apps share it |
+| `useTabs.js` | The open files |
+| `Explorer.jsx`, `Bin.jsx` | Folder tree and Bin in FolderMind RAG |
+| `Preview.jsx` | Which preview each file type gets |
 | `SearchWindow.jsx` | Search |
 | `*Preview.jsx` | One preview for each kind of file |
 | `LockedFrame.jsx` | The frame for Word and HTML files: no scripts, nothing from other servers |
@@ -29,3 +35,5 @@ requests from this address only.
 | `api.js` | Calls to the server, and its address |
 | `index.css` | Colours of both themes, at the top |
 | `icons/` | Pictures; the small drawn icons are in `PixelIcon.jsx` |
+
+To add an app, add it to `APPS` and `content` in `App.jsx`.

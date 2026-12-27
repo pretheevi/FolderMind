@@ -30,7 +30,7 @@ class InitializeServerAndDatabase:
         # Allow React frontend to access the API
         self.app.add_middleware(
             CORSMiddleware,
-            allow_origins=["http://localhost:5174"],  # client-2
+            allow_origins=["http://localhost:5174"],  # the app in client/
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { api, itemsPath } from './api';
+import { drag } from './drag';
 import PixelIcon from './PixelIcon';
 import { FileIcon } from './ui';
 
@@ -175,23 +176,12 @@ export default function SearchWindow({ open, onOpen, onClose }) {
 
   // drag the left edge; the preview beside it keeps at least 240 pixels
   const resize = (e) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId); // else a preview's frame would take the pointer
     const start = panel.current.offsetWidth;
-    const from = e.clientX;
     const beside = getComputedStyle(panel.current).position !== 'absolute';
     const widest = beside
       ? start + panel.current.previousElementSibling.offsetWidth - 240
       : window.innerWidth * 0.9;
-    const move = (event) => setWidth(Math.max(NARROWEST, Math.min(start + from - event.clientX, widest)));
-    const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-      window.removeEventListener('pointercancel', stop);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-    window.addEventListener('pointercancel', stop);
+    drag(e, (moved) => setWidth(Math.max(NARROWEST, Math.min(start - moved, widest))));
   };
 
   const show = async (result) => {

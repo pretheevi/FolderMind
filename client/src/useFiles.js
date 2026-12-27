@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, itemsPath, nameOf } from './api';
+
+const ROOT = 'root';
+const keyOf = (folderId) => folderId ?? ROOT;
+export const listingOf = (listings, folderId) => listings[keyOf(folderId)];
+
+// The folders of `path` as they are now. It ends where one was moved or deleted.
+export function livePath(listings, path) {
+  const live = [];
+  for (const folder of path) {
+    const listing = listingOf(listings, live.at(-1)?.id);
+    const known = listing && !listing.error;
+    const found = known ? listing.folders.find((f) => f.id === folder.id) : folder;
+    if (!found) break;
+    live.push(found);
+  }
+  return live;
+}
+
+// Folders, files and the Bin, and everything that can be done with them. Every
+// window uses the same ones, so a change in one shows in all. `onChange` tells the
+// tabs that an item was updated, moved or deleted. A `target` is a list of folders,
+// from the root to the one that receives something.
+export function useFiles(onChange) {
+  const [listings, setListings] = useState({}); // folder id (or root) -> { folders, files, error }
+  const [binned, setBinned] = useState({ items: [], error: '' });
+  const [clipboard, setClipboard] = useState(null); // { action, type, item }
+  const [progress, setProgress] = useState('');
+  const [done, setDone] = useState(''); // what just happened, shown for a while
+  const watched = useRef({}); // window -> ids of the folders it shows
+
+  const load = useCallback(async (folderId) => {
+    let listing;
+    try {
+      const { folders = [], files = [] } = await api(itemsPath(folderId));
+      listing = { folders, files, error: '' };
+    } catch (err) {
+      listing = { folders: [], files: [], error: err.message };
+    }
+    setListings((all) => ({ ...all, [keyOf(folderId)]: listing }));
+  }, []);
+
+  const loadBin = useCallback(
+    () => api('/bin')
+      .then((items) => setBinned({ items, error: '' }))
+      .catch((err) => setBinned({ items: [], error: err.message })),
+    [],
+  );
+
+  const reload = useCallback(
+    () => Promise.all([loadBin(), ...[...new Set([null, ...Object.values(watched.current).flat()])].map(load)]),
+    [load, loadBin],
+  );
+
+  // a window says which folders it shows, so that they stay up to date
+  const watch = useCallback((window, folderIds) => {
+    watched.current[window] = folderIds;
+  }, []);
+
+  useEffect(() => {
+    // after the first drawing, which shows "Loading…"
+    const first = setTimeout(reload);
+    return () => clearTimeout(first);
+  }, [reload]);
+
+  // While any file is indexing, refresh quietly
+  const indexing = Object.values(listings).some((l) => l.files.some((f) => f.index_status === 'indexing'));
+  useEffect(() => {
+    if (!indexing) return undefined;
+    const timer = setInterval(reload, 3000);
+    return () => clearInterval(timer);
+  }, [indexing, reload]);
+
+  // tabs show the latest name and status of their file
+  useEffect(() => {
+    Object.values(listings).forEach((l) => l.files.forEach((file) => onChange({ type: 'update', file })));
+  }, [listings, onChange]);
+
+  useEffect(() => {
+    if (!done) return undefined;
+    const timer = setTimeout(() => setDone(''), 6000);
+    return () => clearTimeout(timer);
+  }, [done]);
+
+  // Runs a change, reports failures, then reloads. True when it worked.
+  const run = async (action) => {
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      window.alert(err.message);
+      return false;
+    } finally {
+      await reload();
+    }
+  };
+
+  const createFolder = async (target) => {
+    const name = window.prompt('New folder name:')?.trim();
+    if (!name) return false;
+    return run(() => api('/folders/', { method: 'POST', body: { name, parent_id: target.at(-1)?.id ?? null } }));
+  };
+
+  const upload = (picked, target) =>
+    run(async () => {
+      const made = new Map(); // "parent/name" -> folder id
+      const failed = [];
+      try {
+        for (const [index, file] of picked.entries()) {
+          setProgress(`Uploading ${index + 1} of ${picked.length}…`);
+          // empty for single files, "Folder/Sub/file.txt" for a folder upload
+          const dirs = file.webkitRelativePath.split('/').slice(0, -1);
+          let parentId = target.at(-1)?.id ?? null;
+          for (const name of dirs) {
+            const key = `${parentId}/${name}`;
+            if (!made.has(key)) {
+              const listing = await api(itemsPath(parentId));
+              const found =
+                listing.folders.find((f) => f.name === name) ??
+                (await api('/folders/', { method: 'POST', body: { name, parent_id: parentId } }));
+              made.set(key, found.id);
+            }
+            parentId = made.get(key);
+          }
+          const body = new FormData();
+          // without the third argument, folder uploads send "Folder/Sub/file" as the name
+          body.append('file', file, file.name);
+          if (parentId) body.append('folder_id', parentId);
+          // one unsupported file must not stop the rest of a folder
+          await api('/files/upload', { method: 'POST', body }).catch((err) =>
+            failed.push(`${file.name}: ${err.message}`),
+          );
+        }
+      } finally {
+        setProgress('');
+      }
+      if (failed.length) throw new Error(`Not uploaded:\n${failed.join('\n')}`);
+    });
+
+  const rename = ({ type, item }) => {
+    const name = window.prompt(`Rename ${type}:`, nameOf(item))?.trim();
+    if (name && name !== nameOf(item)) {
+      run(() => api(`/${type}s/${item.id}/rename`, { method: 'PATCH', body: { name } }));
+    }
+  };
+
+  const remove = ({ type, item }) =>
+    run(async () => {
+      await api(`/${type}s/${item.id}`, { method: 'DELETE' });
+      onChange({ type: 'delete', id: item.id });
+      if (clipboard?.item.id === item.id) setClipboard(null);
+      setDone(`Moved "${nameOf(item)}" to the Bin`);
+    });
+
+  const paste = async (target) => {
+    const { action, type, item } = clipboard;
+    if (type === 'folder' && target.some((p) => p.id === item.id)) {
+      window.alert("A folder can't be moved into itself.");
+      return;
+    }
+    const body = { target_folder_id: target.at(-1)?.id ?? null };
+    await run(async () => {
+      if (action === 'copy') {
+        await api(`/files/${item.id}/copy`, { method: 'POST', body });
+      } else {
+        await api(`/${type}s/${item.id}/move`, { method: 'PATCH', body });
+        onChange({ type: 'move', id: item.id, path: target });
+        setClipboard(null);
+      }
+    });
+  };
+
+  // Paste this into a question to limit the search to one folder
+  const copyPath = ({ item, path }) => {
+    const fullPath = '/' + [...path, item].map((p) => p.name).join('/');
+    navigator.clipboard.writeText(fullPath).catch(() => window.alert('Could not copy the path.'));
+  };
+
+  const restore = (item) =>
+    run(async () => {
+      const { name } = await api(`/bin/${item.id}/restore`, { method: 'POST' });
+      setDone(`Restored "${name}" to ${item.old_path}`);
+    });
+
+  // `path` is one item in the Bin, or the whole Bin
+  const deleteForGood = (path, question) => {
+    if (!window.confirm(`${question}\nThis can't be undone.`)) return;
+    run(async () => {
+      const { not_deleted: kept } = await api(path, { method: 'DELETE' });
+      if (kept.length) throw new Error(`Still in the Bin, because another program is using them:\n${kept.join('\n')}`);
+      setDone('Deleted permanently');
+    });
+  };
+  const deleteBinned = (item) =>
+    deleteForGood(`/bin/${item.id}`, `Delete "${item.name}"${item.type === 'folder' ? ' and everything in it' : ''} permanently?`);
+  const emptyBin = () => deleteForGood('/bin', `Permanently delete everything in the Bin (${binned.items.length})?`);
+
+  return {
+    listings, binned, clipboard, setClipboard, progress, done, load, reload, watch,
+    createFolder, upload, rename, remove, paste, copyPath, restore, deleteBinned, emptyBin,
+  };
+}

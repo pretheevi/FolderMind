@@ -1,7 +1,7 @@
 # FolderMind
 
 A document manager that AI assistants can search. Upload and organize files in a
-retro-style browser app, and let Claude or another assistant answer
+retro desktop in the browser, and let Claude or another assistant answer
 questions from them.
 
 The server has **no chat model**. It does the retrieval; the assistant writes the
@@ -17,7 +17,15 @@ answer from the text it gets back.
 
 ![A JSON file on indented lines, with names, text, numbers and brackets in different colours](docs/screenshots/json-dark.png)
 
-*Every file type has a preview. The bakery files are made up.*
+*Every file type has a preview.*
+
+![A desktop with two icons, FolderMind RAG and File Explorer, above a taskbar](docs/screenshots/desktop-light.png)
+
+*The app is a small desktop. Double-click an icon to open it.*
+
+![The File Explorer shows a folder of files as big icons](docs/screenshots/explorer-light.png)
+
+*The File Explorer uses the whole screen. The bakery files are made up.*
 
 ## How it works
 
@@ -294,8 +302,18 @@ The next round, with other words and without the text already seen:
 
 ## The app
 
-- **Explorer:** folder tree with upload (files or folders), new folder, rename,
-  cut, copy, paste, delete, copy path and a name filter. Light and dark theme.
+The app looks like a desktop with two apps. Double-click an icon to open one. Minimize
+it to the taskbar and it comes back as you left it; closing it starts it afresh.
+
+- **FolderMind RAG:** the folder tree, open files and search, side by side.
+- **File Explorer:** one folder at a time with big icons, an address bar and the Bin.
+  Double-click a file to open it in FolderMind RAG.
+
+Both show the same files, and a change in one shows in the other. The taskbar also
+has the light and dark theme button.
+
+- **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
+  paste, delete and copy path, in both apps. The folder tree also has a name filter.
 - **Search:** lists the passages that best answer a question, each marked as a strong
   match, a possible match or "not sure". Click one to open the file at that heading
   (Markdown, Word, HTML), page (PDF), row (Excel, CSV) or passage (text, JSON, XML).
@@ -405,10 +423,10 @@ cd server; .\venv\Scripts\fastapi.exe dev main.py
 **4. Start the app** in a second terminal, then open <http://localhost:5174>
 
 ```powershell
-cd client-2; npm install; npm run dev
+cd client; npm install; npm run dev
 ```
 
-The app's icons and colours are described in [client-2/README.md](client-2/README.md).
+The app's icons and colours are described in [client/README.md](client/README.md).
 
 ### Reranker settings
 

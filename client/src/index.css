@@ -100,7 +100,7 @@ body {
 
 .menubar {
   background: var(--menubar);
-  border-bottom: 2px solid var(--outline);
+  border-top: 2px solid var(--outline);
 }
 
 .window {
@@ -124,6 +124,10 @@ body {
   color: #fff;
 }
 
+.titlebar.tall {
+  height: 2.125rem;
+}
+
 .titlebar.pink {
   background: var(--pink);
   color: var(--on-pink);
@@ -143,6 +147,23 @@ body {
 .btn:enabled:active {
   background: var(--selected);
   box-shadow: inset 1px 1px var(--bevel-dark), inset -1px -1px var(--bevel-light);
+}
+
+/* icons on the desktop and in the File Explorer */
+.desktop-icon .label {
+  font-family: var(--pixel);
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+}
+
+.desktop-icon:hover .label,
+.tile:hover {
+  background: var(--hover);
+}
+
+.desktop-icon.selected .label,
+.tile.selected {
+  background: var(--selected);
 }
 
 .sunken {
@@ -231,6 +252,15 @@ th.found {
 :focus-visible {
   outline: 2px dotted var(--accent);
   outline-offset: -3px;
+}
+
+/* an app window takes the focus when it opens; its buttons show theirs */
+section.window:focus-visible {
+  outline: none;
+}
+
+.dragging iframe {
+  pointer-events: none;
 }
 
 ::-webkit-scrollbar {

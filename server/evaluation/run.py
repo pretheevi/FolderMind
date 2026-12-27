@@ -26,7 +26,7 @@ from search.reranker import RerankerUnavailable, reranker
 HERE = Path(__file__).parent
 TOP = 5
 # the scores from which the app calls a passage a strong or a possible match
-STRONG, POSSIBLE = 0.5, 0.02  # as in client-2/src/SearchWindow.jsx
+STRONG, POSSIBLE = 0.5, 0.02  # as in client/src/SearchWindow.jsx
 
 
 @contextmanager
