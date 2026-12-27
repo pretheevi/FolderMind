@@ -1,9 +1,44 @@
-"""Small, repeatable database changes. Runs each time the server starts."""
+"""Creates the tables in an empty database and updates older ones. Every statement
+is repeatable, because this runs each time the server starts."""
 from contextlib import contextmanager
 
-from db.database import get_db
+import psycopg
+
+from db.database import DATABASE_URL, get_db
 
 STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS folders (
+        id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name       text NOT NULL,
+        parent_id  uuid REFERENCES folders(id) ON DELETE CASCADE,
+        created_at timestamptz DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders (parent_id)",
+    """
+    CREATE TABLE IF NOT EXISTS files (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        display_name text NOT NULL,
+        folder_id    uuid REFERENCES folders(id) ON DELETE CASCADE,
+        disk_path    text NOT NULL,
+        file_type    text,
+        size_bytes   bigint,
+        created_at   timestamptz DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_files_folder ON files (folder_id)",
+    # no index on the embeddings: search compares every chunk, to miss nothing
+    """
+    CREATE TABLE IF NOT EXISTS document_chunks (
+        id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        file_id     uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        chunk_index int NOT NULL,
+        chunk_text  text NOT NULL,
+        embedding   vector(768),
+        created_at  timestamptz DEFAULT now()
+    )
+    """,
     "ALTER TABLE files ADD COLUMN IF NOT EXISTS index_status TEXT",
     # Indexing runs inside the server, so a restart ends any unfinished job.
     """
@@ -50,7 +85,26 @@ STATEMENTS = [
 ]
 
 
+def enable_vectors() -> None:
+    """get_db needs the vector type, so a new database must have it first."""
+    if not DATABASE_URL:
+        raise ValueError("DATABASE_URL is missing. Copy .env.example to .env and set it.")
+    with psycopg.connect(DATABASE_URL) as conn:
+        try:
+            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        except (psycopg.errors.FeatureNotSupported, psycopg.errors.UndefinedFile) as error:
+            raise RuntimeError(
+                "PostgreSQL has no pgvector. Install it: https://github.com/pgvector/pgvector"
+            ) from error
+        except psycopg.errors.InsufficientPrivilege as error:
+            raise RuntimeError(
+                "This database user may not add pgvector. As an administrator, run "
+                "CREATE EXTENSION vector; in this database once."
+            ) from error
+
+
 def migrate() -> None:
+    enable_vectors()
     with contextmanager(get_db)() as cur:
         for statement in STATEMENTS:
             cur.execute(statement)

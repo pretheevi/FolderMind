@@ -1,6 +1,6 @@
-"""An empty copy of the database tables to test against.
+"""Empty database tables to test against, made the way the server makes them.
 
-The tables are made in a temporary schema inside one transaction that is always
+They are in a temporary schema inside one transaction that is always
 rolled back, so the real folders, files and chunks are never read or changed.
 No model is used: tests give each chunk the similarity they want.
 """
@@ -18,7 +18,7 @@ import psycopg
 from search import rag
 from search import retrieval
 from db.database import DATABASE_URL, get_db
-from db.migrate import STATEMENTS
+from db.migrate import STATEMENTS, enable_vectors
 from psycopg.types.json import Jsonb
 from search.reranker import RerankerUnavailable
 
@@ -38,6 +38,7 @@ def test_tables():
     """Made once per run. Each test then undoes only its own changes."""
     global _cursor
     if _cursor is None:
+        enable_vectors()
         session = contextmanager(get_db)()
         cur = session.__enter__()
 
@@ -49,8 +50,6 @@ def test_tables():
         schema = f"foldermind_test_{os.getpid()}"  # so runs side by side do not clash
         cur.execute(f"CREATE SCHEMA {schema}")
         cur.execute(f"SET LOCAL search_path TO {schema}, public")
-        for table in ("folders", "files", "document_chunks"):
-            cur.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
         for statement in STATEMENTS:
             cur.execute(statement)
         _cursor = cur

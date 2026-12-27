@@ -336,25 +336,52 @@ The paths in `manifest.json` are specific to one machine; change them to yours.
 
 ## Run
 
-Needs Python, Node.js, PostgreSQL with pgvector (tables `folders`, `files` and
-`document_chunks` already created; the server adds the rest) and Ollama with
-`nomic-embed-text`.
+You need:
 
-Create `server/.env` with `DATABASE_URL=...`, then:
+- [Python](https://www.python.org/) 3.13 and [Node.js](https://nodejs.org/) 24
+- [PostgreSQL](https://www.postgresql.org/) with the
+  [pgvector](https://github.com/pgvector/pgvector#installation) extension
+- [Ollama](https://ollama.com/)
+
+The commands are for PowerShell and start in the project folder.
+
+**1. Get the embedding model and make an empty database**
 
 ```powershell
-cd server; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
+ollama pull nomic-embed-text
 ```
 
-Download the reranking model once (about 23 MB). The server never downloads it itself:
+```powershell
+createdb -U postgres foldermind
+```
+
+If `createdb` is not found, use its full path, such as
+`C:\Program Files\PostgreSQL\19\bin\createdb.exe`, or make the database in pgAdmin.
+
+**2. Install the server**
+
+```powershell
+cd server; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt; copy .env.example .env
+```
+
+Open `server/.env` and set `DATABASE_URL` to your own user and password. Then
+download the reranking model once (about 23 MB). The server never downloads it
+itself, and search still works without it, but ranks less well
+(restart the server if it was already running):
 
 ```powershell
 cd server; .\venv\Scripts\python.exe -m search.reranker
 ```
 
+**3. Start the server**
+
+It creates its tables the first time, and listens on <http://127.0.0.1:8000>.
+
 ```powershell
 cd server; .\venv\Scripts\fastapi.exe dev main.py
 ```
+
+**4. Start the app** in a second terminal, then open <http://localhost:5173>
 
 ```powershell
 cd client; npm install; npm run dev
