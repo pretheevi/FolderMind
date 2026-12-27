@@ -7,6 +7,15 @@ questions from them.
 The server has **no chat model**. It does the retrieval; the assistant writes the
 answer from the text it gets back.
 
+![FolderMind in light mode. A question about flat bread finds the right section of a recipe and opens it](docs/screenshots/search-light.png)
+
+*Ask a question, then click a passage to open the file at that heading.*
+
+![FolderMind in dark mode. A question about a late order opens an Excel file at the matching row](docs/screenshots/excel-dark.png)
+
+*The same for Excel: the file opens at the sheet and row. This is `client-2` in
+dark mode, and the bakery files are made up.*
+
 ## How it works
 
 ```
