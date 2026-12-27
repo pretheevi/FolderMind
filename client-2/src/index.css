@@ -25,6 +25,7 @@
   --accent: #172d76;
   --danger: #98203b;
   --folder: #7a4a00;
+  --good: #2f8f4e;
   --drawn: #3d62b8;
 
   --titlebar: #172d76;
@@ -52,6 +53,7 @@
   --accent: #f7a8cf;
   --danger: #ff8fa6;
   --folder: #ffd27a;
+  --good: #6fcf8b;
   --drawn: #6fb6f2;
 
   --titlebar: #351651;
@@ -171,6 +173,25 @@ body {
 
 .sheet-tab:not(.active):hover {
   background: var(--hover);
+}
+
+/* one passage in the search window */
+.result {
+  border-bottom: 1px solid var(--border);
+}
+
+.result:hover {
+  background: var(--hover);
+}
+
+/* the row of a search result; the sheet is always light */
+.found {
+  box-shadow: inset 0 2px #c97d8f, inset 0 -2px #c97d8f;
+}
+
+th.found {
+  background: #eabfc6;
+  font-weight: 700;
 }
 
 /* the + and - boxes of the folder tree */

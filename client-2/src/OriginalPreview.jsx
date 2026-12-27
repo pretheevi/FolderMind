@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { fileUrl } from './api';
 import { columnLetters, readWorkbook } from './workbook';
 
@@ -11,14 +11,22 @@ const Message = ({ children, error }) => (
 const HEAD = 'bg-[#f3f3f3] text-[#444] font-normal border-r border-b border-[#c8c8c8]';
 
 // Always black on white, like Excel, whatever the app's theme
-const Grid = memo(function Grid({ sheet, onSelect }) {
+const Grid = memo(function Grid({ sheet, goTo, onSelect }) {
   const [count, setCount] = useState(PAGE);
   const [selected, setSelected] = useState('');
+  const box = useRef(null);
+  // a hidden row is not drawn, so go to the place where it would be
+  const at = goTo?.row ? sheet.rows.findIndex((r) => r.number >= goTo.row) : -1;
+  const shown = Math.max(count, at + 50);
+
+  useEffect(() => {
+    if (at >= 0) box.current?.querySelector(`[data-at="${at}"]`)?.scrollIntoView({ block: 'center', inline: 'start' });
+  }, [at, goTo]);
 
   const onScroll = (e) => {
-    const box = e.currentTarget;
-    if (count < sheet.rows.length && box.scrollHeight - box.scrollTop - box.clientHeight < 400) {
-      setCount((n) => n + PAGE);
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+    if (shown < sheet.rows.length && scrollHeight - scrollTop - clientHeight < 400) {
+      setCount(shown + PAGE);
     }
   };
 
@@ -30,7 +38,7 @@ const Grid = memo(function Grid({ sheet, onSelect }) {
   if (!sheet.rows.length) return <Message>This sheet is empty.</Message>;
 
   return (
-    <div onScroll={onScroll} className="h-full overflow-auto bg-white text-black [color-scheme:light]">
+    <div ref={box} onScroll={onScroll} className="h-full overflow-auto bg-white text-black [color-scheme:light]">
       <table
         className="table-fixed border-separate border-spacing-0 text-[11pt] leading-tight font-[Calibri,Carlito,sans-serif]"
         style={{ width: 44 + sheet.columns.reduce((sum, c) => sum + c.width, 0) }}
@@ -48,9 +56,9 @@ const Grid = memo(function Grid({ sheet, onSelect }) {
           </tr>
         </thead>
         <tbody>
-          {sheet.rows.slice(0, count).map((row) => (
-            <tr key={row.number} style={{ height: row.height }}>
-              <th className={`sticky left-0 z-10 text-xs ${HEAD}`}>{row.number}</th>
+          {sheet.rows.slice(0, shown).map((row, i) => (
+            <tr key={row.number} data-at={i} style={{ height: row.height }}>
+              <th className={`sticky left-0 z-10 text-xs ${HEAD} ${row.number === goTo?.row ? 'found' : ''}`}>{row.number}</th>
               {row.cells.map((cell) => (
                 <td
                   key={cell.column}
@@ -65,7 +73,7 @@ const Grid = memo(function Grid({ sheet, onSelect }) {
                     whiteSpace: cell.wrap ? 'pre-wrap' : 'pre',
                     overflow: cell.spills ? 'visible' : 'hidden',
                   }}
-                  className={`px-1 break-words cursor-cell ${
+                  className={`px-1 break-words cursor-cell ${row.number === goTo?.row ? 'found' : ''} ${
                     selected === cell.address ? 'outline-2 -outline-offset-2 outline-[#107c41]' : ''
                   }`}
                 >
@@ -80,11 +88,24 @@ const Grid = memo(function Grid({ sheet, onSelect }) {
   );
 });
 
-function Workbook({ sheets }) {
+function Workbook({ sheets, target }) {
   // open on the first sheet that Excel would show
   const [active, setActive] = useState(() => Math.max(0, sheets.findIndex((s) => !s.hidden)));
   const [cell, setCell] = useState(null);
+  const [reached, setReached] = useState(null);
+  if (target && target !== reached) {
+    setReached(target);
+    const at = sheets.findIndex((s) => s.name === target.sheet);
+    if (at >= 0) {
+      setActive(at);
+      setCell(null);
+    }
+  }
   const sheet = sheets[active].read();
+  const goTo = target?.sheet === sheets[active].name ? target : null;
+  const hint = goTo?.row && !sheet.rows.some((r) => r.number === goTo.row)
+    ? `Row ${goTo.row} is hidden in this Excel file. "Cleaned" shows hidden rows too.`
+    : 'Click a cell to read all of it';
 
   return (
     <div className="h-full min-h-0 flex flex-col">
@@ -92,11 +113,11 @@ function Workbook({ sheets }) {
       <div className="shrink-0 flex gap-3 px-3 py-1 text-xs border-b border-[var(--border)]">
         <span className="w-14 shrink-0 font-semibold tabular-nums">{cell?.address}</span>
         <span className="flex-1 min-w-0 max-h-20 overflow-y-auto whitespace-pre-wrap break-words">
-          {cell ? cell.formula || cell.text : <span className="text-[var(--text-3)]">Click a cell to read all of it</span>}
+          {cell ? cell.formula || cell.text : <span className="text-[var(--text-3)]">{hint}</span>}
         </span>
       </div>
       <div className="flex-1 min-h-0">
-        <Grid key={active} sheet={sheet} onSelect={setCell} />
+        <Grid key={active} sheet={sheet} goTo={goTo} onSelect={setCell} />
       </div>
       <div role="tablist" aria-label="Sheets" className="shrink-0 flex px-1 pb-1 overflow-x-auto bg-[var(--surface-2)] border-t border-[var(--border)]">
         {sheets.map((s, i) => (
@@ -120,7 +141,7 @@ function Workbook({ sheets }) {
 }
 
 // The file as it was uploaded, drawn from the stored .xlsx
-export default function OriginalPreview({ file }) {
+export default function OriginalPreview({ file, target }) {
   const [state, setState] = useState({ sheets: null, error: '' });
 
   useEffect(() => {
@@ -140,5 +161,5 @@ export default function OriginalPreview({ file }) {
 
   if (state.error) return <Message error>{state.error}</Message>;
   if (!state.sheets) return <Message>Loading…</Message>;
-  return <Workbook sheets={state.sheets} />;
+  return <Workbook sheets={state.sheets} target={target} />;
 }

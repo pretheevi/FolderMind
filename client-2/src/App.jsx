@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import { X } from 'lucide-react';
 import Explorer from './Explorer';
 import OriginalPreview from './OriginalPreview';
+import SearchWindow from './SearchWindow';
 import SheetPreview from './SheetPreview';
 import PixelIcon from './PixelIcon';
 import { useTheme } from './theme';
@@ -20,22 +21,28 @@ function Cleaned({ file }) {
   return <SheetPreview file={file} />;
 }
 
-// the ways to look at each kind of file; the first one opens by default
+// The ways to look at each kind of file. The first one opens by default, and can
+// go to the `target` of a search result: a sheet and row, or a heading.
 const VIEWS = {
   xlsx: [
-    { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file) => <OriginalPreview file={file} /> },
+    { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
     { id: 'cleaned', label: 'Cleaned', title: 'The rows that search and the AI use', show: (file) => <Cleaned file={file} /> },
   ],
   md: [
-    { id: 'formatted', label: 'Preview', title: 'The formatted page', show: (file) => <MarkdownPreview file={file} /> },
+    { id: 'formatted', label: 'Preview', title: 'The formatted page', show: (file, target) => <MarkdownPreview file={file} target={target} /> },
     { id: 'source', label: 'Source', title: 'The Markdown as it was written', show: (file) => <MarkdownPreview file={file} source /> },
   ],
 };
 
-function Preview({ file }) {
+function Preview({ file, target }) {
   const views = VIEWS[file.display_name.split('.').pop().toLowerCase()];
   const [chosen, setChosen] = useState(null);
   const [seen, setSeen] = useState(() => new Set()); // load a view only when asked for
+  const [reached, setReached] = useState(target);
+  if (target !== reached) {
+    setReached(target);
+    setChosen(null); // the first view is the one that can go there
+  }
   if (!views) return note('No preview yet for this kind of file.');
   const view = views.some((v) => v.id === chosen) ? chosen : views[0].id;
 
@@ -60,7 +67,7 @@ function Preview({ file }) {
       </div>
       {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
         <div key={v.id} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
-          <Suspense fallback={note('Loading…')}>{v.show(file)}</Suspense>
+          <Suspense fallback={note('Loading…')}>{v.show(file, target)}</Suspense>
         </div>
       ))}
     </div>
@@ -73,12 +80,14 @@ export default function App() {
   const [width, setWidth] = useState(260);
   const [theme, toggleTheme] = useTheme();
 
-  const open = (file, path, pinned) =>
+  const [searching, setSearching] = useState(() => window.innerWidth >= 1024);
+
+  const open = (file, path, pinned, target) =>
     setView(({ tabs }) => {
-      const tab = { file, path, pinned };
+      const tab = { file, path, pinned, target };
       const at = tabs.findIndex((t) => t.file.id === file.id);
       let next;
-      if (at >= 0) next = tabs.map((t, i) => (i === at ? { ...t, pinned: t.pinned || pinned } : t));
+      if (at >= 0) next = tabs.map((t, i) => (i === at ? { ...t, pinned: t.pinned || pinned, target: target ?? t.target } : t));
       else {
         const temporary = tabs.findIndex((t) => !t.pinned);
         next = temporary >= 0 && !pinned ? tabs.map((t, i) => (i === temporary ? tab : t)) : [...tabs, tab];
@@ -135,13 +144,22 @@ export default function App() {
       <header className="menubar h-9 shrink-0 px-3 flex items-center gap-2">
         <PixelIcon icon={heart} size={20} />
         <h1 className="m-0 text-lg font-medium">FolderMind</h1>
-        <button type="button" onClick={toggleTheme} className="btn ml-auto h-7 px-2 flex items-center gap-2 text-sm cursor-pointer">
+        <button
+          type="button"
+          aria-pressed={searching}
+          onClick={() => setSearching(!searching)}
+          className={`btn ml-auto h-7 px-2 flex items-center gap-2 text-sm cursor-pointer ${searching ? 'pressed' : ''}`}
+        >
+          <PixelIcon icon="search" />
+          Search
+        </button>
+        <button type="button" onClick={toggleTheme} className="btn h-7 px-2 flex items-center gap-2 text-sm cursor-pointer">
           <PixelIcon icon={theme === 'dark' ? 'sun' : 'moon'} />
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}
         </button>
       </header>
 
-      <div className="flex-1 min-h-0 flex p-2">
+      <div className="relative flex-1 min-h-0 flex p-2">
         <aside style={{ width }} className="shrink-0 min-h-0 max-w-[60vw]">
           <Explorer activeId={activeId} onOpen={open} onChange={onChange} />
         </aside>
@@ -153,7 +171,7 @@ export default function App() {
           className="w-2 shrink-0 cursor-col-resize hover:bg-[var(--pink)]"
         />
 
-        <main className="window flex-1 min-w-0 min-h-0 flex flex-col">
+        <main className="window flex-1 min-w-0 lg:min-w-60 min-h-0 flex flex-col">
           <div className="titlebar pink">
             {active ? <FileIcon name={active.display_name} size={18} /> : <PixelIcon icon={workspace} size={18} />}
             <h2 className="m-0 truncate text-sm font-medium">Preview</h2>
@@ -200,13 +218,19 @@ export default function App() {
               </div>
             )}
             {/* hidden tabs stay mounted, so they keep their sheet and scroll position */}
-            {tabs.map(({ file }) => (
+            {tabs.map(({ file, target }) => (
               <div key={file.id} className={file.id === activeId ? 'h-full' : 'hidden'}>
-                <Preview file={file} />
+                <Preview file={file} target={target} />
               </div>
             ))}
           </div>
         </main>
+
+        <SearchWindow
+          open={searching}
+          onOpen={(file, path, location) => open(file, path, false, { ...location })}
+          onClose={() => setSearching(false)}
+        />
       </div>
     </div>
   );

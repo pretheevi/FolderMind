@@ -356,6 +356,11 @@ the same way from its own folder; it uses <http://localhost:5174>, so both can r
 at once. Its icons are in `client-2/src/icons/` and its colours are at the top of
 `client-2/src/index.css`.
 
+It also has a **Search** window. Type a question and it lists the passages that
+best answer it, each marked as a strong, possible or weak match. Click one to open
+the file at that heading (Markdown) or sheet and row (Excel). It shows passages
+from your files, not a written answer.
+
 ### Reranker settings
 
 Optional, in `server/.env`:
