@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/pixelify-sans": "^6.0.0",
     "@tailwindcss/vite": "^4.3.5",
+    "docx-preview": "^0.4.1",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

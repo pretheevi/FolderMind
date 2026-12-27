@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import { X } from 'lucide-react';
 import Explorer from './Explorer';
 import OriginalPreview from './OriginalPreview';
+import PdfPreview from './PdfPreview';
 import SearchWindow from './SearchWindow';
 import SheetPreview from './SheetPreview';
 import PixelIcon from './PixelIcon';
@@ -10,7 +11,9 @@ import { FileIcon } from './ui';
 import heart from './icons/heart.png';
 import workspace from './icons/workspace.png';
 
-const MarkdownPreview = lazy(() => import('./MarkdownPreview')); // loaded on first use
+// loaded on first use
+const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
+const WordPreview = lazy(() => import('./WordPreview'));
 
 const note = (text) => <p className="m-0 p-8 text-center text-xs text-[var(--text-3)]">{text}</p>;
 
@@ -22,7 +25,8 @@ function Cleaned({ file }) {
 }
 
 // The ways to look at each kind of file. The first one opens by default, and can
-// go to the `target` of a search result: a sheet and row, or a heading.
+// go to the `target` of a search result: a sheet and row, a page,
+// or a heading.
 const VIEWS = {
   xlsx: [
     { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
@@ -32,6 +36,8 @@ const VIEWS = {
     { id: 'formatted', label: 'Preview', title: 'The formatted page', show: (file, target) => <MarkdownPreview file={file} target={target} /> },
     { id: 'source', label: 'Source', title: 'The Markdown as it was written', show: (file) => <MarkdownPreview file={file} source /> },
   ],
+  pdf: [{ id: 'original', show: (file, target) => <PdfPreview file={file} target={target} /> }],
+  docx: [{ id: 'original', show: (file, target) => <WordPreview file={file} target={target} /> }],
 };
 
 function Preview({ file, target }) {
@@ -48,23 +54,25 @@ function Preview({ file, target }) {
 
   return (
     <div className="h-full min-h-0 flex flex-col">
-      <div className="shrink-0 flex gap-1 px-1 py-1 bg-[var(--surface-2)] border-b border-[var(--border)]">
-        {views.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            title={v.title}
-            aria-pressed={view === v.id}
-            onClick={() => {
-              setChosen(v.id);
-              setSeen((all) => new Set(all).add(view).add(v.id));
-            }}
-            className={`btn px-3 py-0.5 text-sm cursor-pointer ${view === v.id ? 'pressed' : ''}`}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
+      {views.length > 1 && (
+        <div className="shrink-0 flex gap-1 px-1 py-1 bg-[var(--surface-2)] border-b border-[var(--border)]">
+          {views.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              title={v.title}
+              aria-pressed={view === v.id}
+              onClick={() => {
+                setChosen(v.id);
+                setSeen((all) => new Set(all).add(view).add(v.id));
+              }}
+              className={`btn px-3 py-0.5 text-sm cursor-pointer ${view === v.id ? 'pressed' : ''}`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
         <div key={v.id} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
           <Suspense fallback={note('Loading…')}>{v.show(file, target)}</Suspense>
@@ -128,6 +136,7 @@ export default function App() {
 
   const resize = (e) => {
     e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId); // else a preview's frame would take the pointer
     const move = (event) => setWidth(Math.max(180, Math.min(event.clientX - 8, window.innerWidth - 240)));
     const stop = () => {
       window.removeEventListener('pointermove', move);

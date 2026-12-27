@@ -174,6 +174,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
   // drag the left edge; the preview beside it keeps at least 240 pixels
   const resize = (e) => {
     e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId); // else a preview's frame would take the pointer
     const start = panel.current.offsetWidth;
     const from = e.clientX;
     const beside = getComputedStyle(panel.current).position !== 'absolute';

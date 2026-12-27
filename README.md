@@ -294,6 +294,9 @@ The next round, with other words and without the text already seen:
 - **Excel preview, Cleaned:** the rows that search and the assistant use.
 - **Markdown preview:** the formatted page, with tables, or its source text. HTML in
   a file is shown as text, never run, and images are not loaded.
+- **PDF and Word preview (`client-2` only):** a PDF opens in the browser's own viewer.
+  A Word file is drawn in a locked frame that runs no scripts and loads nothing from
+  other servers; the layout is close to Word's, not exact.
 - Other file types have no preview yet.
 
 ## Claude integration
@@ -395,8 +398,8 @@ at once. Its icons are in `client-2/src/icons/` and its colours are at the top o
 
 It also has a **Search** window. Type a question and it lists the passages that
 best answer it, each marked as a strong match, a possible match or "not sure".
-Click one to open the file at that heading (Markdown) or sheet and row (Excel). It
-shows passages from your files, not a written answer.
+Click one to open the file at that heading (Markdown, Word), page (PDF) or sheet and
+row (Excel). It shows passages from your files, not a written answer.
 
 ### Reranker settings
 

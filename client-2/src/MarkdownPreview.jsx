@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fileUrl } from './api';
+import { goToHeading } from './heading';
 
 const PLUGINS = [remarkGfm]; // tables, task lists and strikethrough
 
@@ -22,9 +23,6 @@ const COMPONENTS = {
     </div>
   ),
 };
-
-// headings are compared by their letters and digits, without any formatting
-const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // A Markdown file as a formatted page, or as the text it was written in
 export default function MarkdownPreview({ file, target, source = false }) {
@@ -48,10 +46,7 @@ export default function MarkdownPreview({ file, target, source = false }) {
   // go to the heading of a search result
   useEffect(() => {
     if (!target?.heading || !page.current) return;
-    const heading = [...page.current.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-      .find((h) => letters(h.textContent) === letters(target.heading));
-    heading?.scrollIntoView({ block: 'start' });
-    heading?.animate([{ background: 'var(--selected)' }, { background: 'transparent' }], 2500);
+    goToHeading(page.current.querySelectorAll('h1, h2, h3, h4, h5, h6'), target.heading);
   }, [target, state.text]);
 
   if (state.error) return <p className="m-0 p-8 text-center text-xs text-[var(--danger)]">{state.error}</p>;
