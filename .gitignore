@@ -1,13 +1,41 @@
+# Secrets and local config
 .env
 .env.*
 !.env.example
+*.local
+
+# Dependencies and environments
+node_modules/
 venv/
 .venv/
 __pycache__/
-node_modules/
+
+# Build output
 dist/
-server/storage/
-server/temporary/
+dist-ssr/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Uploaded documents must never be committed
+server/**/storage/
+server/**/temporary/
 server/uploads/
 server/chunk_report.txt
-*.log
+
+# Editors and OS
+**/.vscode/*
+!**/.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
