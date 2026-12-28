@@ -41,3 +41,6 @@ server/chunk_report.txt
 *.njsproj
 *.sln
 *.sw?
+
+# The public question set and what was measured with it
+server/evaluation/squad/

@@ -175,7 +175,7 @@ a recording, by how it looks, and by the text on screen, as in a picture.
 | `search/` | Indexing, search, reranking, counting and row queries |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
-| `evaluation/` | Made-up files and questions that measure search quality |
+| `evaluation/` | Measures search quality, with made-up files and with a public question set |
 
 ## Chunking
 
@@ -663,6 +663,35 @@ run and not changed after it. Result on 27 December 2026:
   scored low, but so did four right answers whose question used other words than the
   file. So the app labels them "Not sure, check it", not as wrong.
 
+**A larger test, with questions other people wrote:**
+
+```powershell
+cd server; .\venv\Scripts\python.exe -m evaluation.public
+```
+
+This uses [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) (CC BY-SA 4.0). It indexes
+28 Wikipedia articles (1,796 passages) and asks 300 questions whose answer is in them. The
+first run downloads 4 MB and takes about ten minutes. Result on 28 December 2026, where
+chance alone can move a number by up to 5 points:
+
+| | Right passage first | In the top 5 | In the top 25 |
+|---|---|---|---|
+| By meaning only | 69% | 87% | 95% |
+| By keywords only | 75% | 89% | 97% |
+| Both | 69% | 87% | 98% |
+| **Both, reranked (the default)** | **83%** | **96%** | **98%** |
+
+- **Reranking helps clearly:** 14 points more in first place. The right file came first for 99%.
+- **It knows when a subject is missing.** For 100 questions about seven articles that were not
+  indexed, 1 result was called a strong match.
+- **It does not know whether the answer is there.** For 100 trick questions, which fit an
+  article but have no answer in it, 82 were called a strong match. "Strong" means that a passage
+  is about the question, so read it before relying on it.
+- Of the 51 times that another passage came first, 44 were also called strong. Some of
+  those do answer the question, but only the passage it was written for counts.
+- The questions were written while looking at the text, which favours keywords. The articles
+  are clean English text: this says nothing about scans, spreadsheets, code or other languages.
+
 ## Pros and cons
 
 ### Pros
@@ -696,7 +725,9 @@ run and not changed after it. Result on 27 December 2026:
   uploaded again.
 - **Reranking makes each search slower,** and a score is a model's opinion, not
   proof that the text answers the question.
-- **Search quality is measured on a small set only:** 24 questions about made-up files.
+- **Search quality is measured on clean text only:** 300 questions about Wikipedia articles and
+  24 about made-up files, not on large, messy ones.
+- **A strong match can lack the answer.** It means that the passage is about the question.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
 - A project with hours of recordings or video keeps the processor busy for hours when it is
   first opened, and a new picture waits until the video being read is done.
@@ -742,7 +773,7 @@ these gaps come first, most important at the top:
 |---|---|---|
 | No login or permissions | Anyone who can reach the server can see and delete everything | Add accounts, and check in every request and search what the user may see |
 | Indexing runs inside the web server | A restart stops unfinished uploads, and large imports compete with searches | Move it to a separate worker with a queue that continues after a restart |
-| Search quality is measured on a small set | 24 questions about tidy, made-up files say little about large, messy ones | Test with more questions and realistic files without private data, including code |
+| Search quality is measured on clean text | Wikipedia articles and tidy, made-up files say little about messy ones | Test with realistic files without private data, including spreadsheets, scans and code |
 | Search compares every chunk | Accurate and fast enough at about 7,000 chunks, but slower as they grow | Measure at a larger size, then tune a vector index and check that it still finds the best matches |
 | No automatic tests on GitHub, monitoring or backups | Problems can go unnoticed and data can be lost | Run the tests on every push, record errors and slow searches, and back up the database and `storage/` together |
 
