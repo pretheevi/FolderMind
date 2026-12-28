@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from db.database import DB, get_db
 from db.projects import Projects
-from project import watcher
+from project import media, watcher
 from project.disk import list_files
 
 router = APIRouter()
@@ -25,7 +25,8 @@ def refuse_if_in_project(db: DB, folder_id: UUID | None) -> None:
 
 @router.get("")
 def list_projects(db: DB = Depends(get_db)):
-    return Projects(db).all()
+    return [{**project, "media_problem": media.problem if project["media_waiting"] else ""}
+            for project in Projects(db).all()]
 
 
 @router.post("", status_code=201)
@@ -59,14 +60,17 @@ def refresh_project(project_id: UUID, db: DB = Depends(get_db)):
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     watcher.check_now()
+    media.wake()
     return project
 
 
 # Only FolderMind's list and chunks go; the folder on disk is not touched
 @router.delete("/{project_id}")
 def forget_project(project_id: UUID, db: DB = Depends(get_db)):
+    cut_outs = Projects(db).cut_outs(project_id)
     if not Projects(db).forget(project_id):
         raise HTTPException(status_code=404, detail="Project not found")
     db.connection.commit()
+    media.remove_from_disk(cut_outs)
     watcher.check_now()
     return {"status": "removed", "id": project_id}

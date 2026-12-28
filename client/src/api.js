@@ -30,9 +30,13 @@ export function formatSize(bytes) {
 }
 
 // What a project is doing, in one line
-export function describeProject({ name, status, error, files, waiting, last_update: last }) {
+export function describeProject({ name, status, error, files, waiting, last_update: last, media_waiting: media, media_problem: problem }) {
   if (error) return `${name}: ${error}`;
   if (status === 'indexing') return `${name}: reading, ${waiting} of ${files} files left`;
+  if (media) {
+    const left = `${media} with pictures or sound still to read`;
+    return problem ? `${name}: ${left}. ${problem}` : `${name}: text is up to date, ${left}`;
+  }
   const count = last?.chunks ? ` · last change: ${last.embedded} of ${last.chunks} parts embedded` : '';
   return `${name} is up to date · ${files} files${count}`;
 }

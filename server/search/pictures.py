@@ -222,27 +222,36 @@ def index_document(file_id: UUID, filename: str, sections: list[str], units, rea
         rag.set_status(file_id, "ready" if sections or found else "failed")
 
 
+def index_pdf(file_id: UUID, filename: str, path: str, sections: list[str], pages: list[int]) -> None:
+    known = set()
+    index_document(file_id, filename, sections, look_at_pages(path),
+                   lambda page: read_page(file_id, page, known), pages=pages)
+
+
 def index_pdf_in_background(file_id: UUID, filename: str, path: str, sections: list[str],
                             pages: list[int]) -> None:
-    known = set()
     try:
-        index_document(file_id, filename, sections, look_at_pages(path),
-                       lambda page: read_page(file_id, page, known), pages=pages)
+        index_pdf(file_id, filename, path, sections, pages)
     except Exception:
         logger.exception("%s: indexing failed", filename)
         rag.set_status(file_id, "failed")
 
 
-def index_office_in_background(file_id: UUID, filename: str, path: str, sections: list[str],
-                               sheets: list[dict] | None = None) -> None:
+def index_office(file_id: UUID, filename: str, path: str, sections: list[str],
+                 sheets: list[dict] | None = None) -> None:
     """A Word or Excel file. `sheets` holds its rows in the order of `sections`."""
     titles = {
         (sheet["name"], number): "\n".join(row_section(sheet["name"], number, data).split("\n")[:2])
         for sheet in sheets or [] for number, data in sheet["rows"]
     }
+    index_document(file_id, filename, sections, islice(office_pictures(path, titles), MAX_PICTURES),
+                   lambda found: read_office_picture(file_id, found), sheets)
+
+
+def index_office_in_background(file_id: UUID, filename: str, path: str, sections: list[str],
+                               sheets: list[dict] | None = None) -> None:
     try:
-        index_document(file_id, filename, sections, islice(office_pictures(path, titles), MAX_PICTURES),
-                       lambda found: read_office_picture(file_id, found), sheets)
+        index_office(file_id, filename, path, sections, sheets)
     except Exception:
         logger.exception("%s: indexing failed", filename)
         rag.set_status(file_id, "failed")

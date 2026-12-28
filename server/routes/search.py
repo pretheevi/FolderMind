@@ -127,6 +127,7 @@ def search(body: SearchRequest):
                 ("picture_id", "id"), ("file_id", "file_id"), ("file_name", "display_name"),
                 ("folder_path", "folder_path"), ("width", "width"), ("height", "height"),
                 ("similarity", "similarity"))},
+             "disk_path": picture["disk_path"] if picture["project_id"] else None,
              "location": as_location(picture["location"])}
             for picture in found["pictures"]
         ],

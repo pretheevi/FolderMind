@@ -1,11 +1,13 @@
 """Creates the tables in an empty database and updates older ones. Every statement
 is repeatable, because this runs each time the server starts."""
+import re
 from contextlib import contextmanager
 
 import psycopg
 
 from db.bin import BIN_ID
 from db.database import DATABASE_URL, get_db
+from project.disk import BINARY_DOCUMENTS, MAX_READ_BYTES, MEDIA_BYTES
 
 STATEMENTS = [
     """
@@ -109,6 +111,18 @@ STATEMENTS = [
     WHERE (f.index_status IS NULL OR f.index_status = 'indexing') AND f.project_id IS NULL
     """,
     "ALTER TABLE files ALTER COLUMN index_status SET DEFAULT 'indexing'",
+    # a project file whose pictures or sound are still to be read, by project/media.py.
+    # Empty only when the column is new, so files that were listed before it are read once.
+    "ALTER TABLE files ADD COLUMN IF NOT EXISTS media_waiting boolean",
+    rf"""
+    UPDATE files SET media_waiting = true,
+           index_status = CASE WHEN index_status = 'skipped' THEN 'indexing' ELSE index_status END
+    WHERE media_waiting IS NULL AND project_id IS NOT NULL AND content_hash IS NOT NULL
+      AND index_status IN ('ready', 'skipped') AND size_bytes BETWEEN 1 AND {MAX_READ_BYTES}
+      AND lower(display_name) ~ '({"|".join(re.escape(kind) for kind in (*MEDIA_BYTES, *sorted(BINARY_DOCUMENTS)))})$'
+    """,
+    "UPDATE files SET media_waiting = false WHERE media_waiting IS NULL",
+    "ALTER TABLE files ALTER COLUMN media_waiting SET DEFAULT false",
     # for keyword search, and for fetching neighbouring chunks
     """CREATE INDEX IF NOT EXISTS document_chunks_fts_idx
        ON document_chunks USING gin (to_tsvector('english', chunk_text))""",

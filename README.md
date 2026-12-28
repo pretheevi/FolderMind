@@ -61,14 +61,21 @@ changes, by an editor, Git or an AI assistant, the app and search follow in a fe
   changed, and indexed again when its contents changed. Code is split at its functions
   and classes, and a chunk whose text is the same keeps its embedding. Changing one
   function of six embedded 1 of 7 chunks. Moving a file embeds nothing; renaming it
-  embeds that file again, because the name is part of each chunk.
+  embeds that file again, because the name is part of each chunk, but a recording or video
+  is not listened to or watched again.
+- **Pictures, recordings, videos, scanned pages and pictures in documents are searched too,**
+  as described below. They are read one at a time in the background, quick ones first, and
+  code never waits for them: with a video being read, a new function was found after 4 seconds.
+  This goes on after a restart; a file that was half read starts again.
+- **A file being read stays free.** A temporary copy is read, so you or Git can change, move
+  or delete the original meanwhile.
 - **FolderMind never changes the files.** In the app a project can be opened, searched
   and copied from, but not edited. Removing it from FolderMind leaves the folder as it is.
 - **Left out:** `.git`, `node_modules`, Python environments, everything in `.gitignore`,
   and files that usually hold secrets, such as `.env`, `*.pem` and `*.key`. A password
   written in ordinary code is not left out.
-- **Shown but not searched:** lock files, minified files, images, logs, and text
-  files over 500 KB.
+- **Shown but not searched:** lock files, minified files, SVG images, logs, text files
+  over 500 KB, pictures under 100 pixels high or wide, and files over the upload limits.
 - A project can have up to 5,000 files.
 
 ### Pictures
@@ -164,7 +171,7 @@ a recording, by how it looks, and by the text on screen, as in a picture.
 | `main.py`, `mcp_server.py` | What you start: the API and the MCP server |
 | `routes/` | API endpoints |
 | `document/` | Reading, checking, cleaning and chunking files, and masking secrets |
-| `project/` | Listing a project folder, finding what changed, and watching it |
+| `project/` | Listing a project folder, finding what changed, watching it, and reading its media |
 | `search/` | Indexing, search, reranking, counting and row queries |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
@@ -277,7 +284,7 @@ same server.
 
 | Method and path | Does |
 |---|---|
-| `GET /projects` | All projects, their state and how much the last update embedded |
+| `GET /projects` | All projects, their state, how much the last update embedded and how many pictures, recordings and such are still to be read (`media_waiting`) |
 | `POST /projects` | Open a folder: `{"path": "C:/code/my-app"}` |
 | `POST /projects/{id}/refresh` | Look for changes now |
 | `DELETE /projects/{id}` | Remove it from FolderMind; the folder on disk stays |
@@ -691,10 +698,12 @@ run and not changed after it. Result on 27 December 2026:
   proof that the text answers the question.
 - **Search quality is measured on a small set only:** 24 questions about made-up files.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
-- Pictures inside documents, and scanned PDFs, are not read in project folders.
+- A project with hours of recordings or video keeps the processor busy for hours when it is
+  first opened, and a new picture waits until the video being read is done.
 - Charts and drawings that are not stored as pictures, as in many PDFs, are not found.
 - Speech is sometimes heard wrongly, above all names, rare words and noisy recordings.
-- A server restart ends the reading of a recording or video, which must then be uploaded again.
+- A server restart ends the reading of an uploaded recording or video, which must then be uploaded
+  again. In a project folder it starts again by itself.
 - Pictures are not described, so a question about their meaning can miss them.
 
 ## Plans
@@ -704,11 +713,10 @@ Nothing in this section is built yet.
 ### Next: more kinds of media
 
 Pictures uploaded as single files, and those in PDF, Word and Excel files, are done; see
-[Pictures](#pictures). So are [recordings](#recordings) and [videos](#videos).
-The next steps, in order:
+[Pictures](#pictures). So are [recordings](#recordings) and [videos](#videos), and all of these in
+[project folders](#project-folders). What is left:
 
-1. **Pictures, audio and video in project folders**, with the same code.
-2. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+1. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
    graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
    run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
    name on a receipt.

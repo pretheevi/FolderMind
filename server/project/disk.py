@@ -5,10 +5,21 @@ import stat
 import subprocess
 from pathlib import Path
 
+from document.audio import AUDIO_TYPES
+from document.picture import PICTURE_TYPES
+from document.video import VIDEO_TYPES
+
 MAX_FILES = 5000
 MAX_TEXT_BYTES = 500_000
 MAX_DOCUMENT_BYTES = 20 * 1024 * 1024  # as for uploads
 BINARY_DOCUMENTS = {".pdf", ".docx", ".xlsx"}
+# the largest picture, recording or video that is read, by its type
+MEDIA_BYTES = {
+    **dict.fromkeys(PICTURE_TYPES, 20 * 1024 * 1024),
+    **dict.fromkeys(AUDIO_TYPES, 100 * 1024 * 1024),
+    **dict.fromkeys(VIDEO_TYPES, 500 * 1024 * 1024),
+}
+MAX_READ_BYTES = max(MEDIA_BYTES.values())  # larger files are only listed
 
 # never listed, also when Git tracks them
 SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "__pycache__"}

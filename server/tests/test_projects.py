@@ -21,7 +21,9 @@ LONG = "\n".join(f"    value_{i} = compute({i})" for i in range(20))
 APP = f"import os\n\n\ndef first():\n{LONG}\n\n\ndef second():\n{LONG}\n\n\n# about third\ndef third():\n{LONG}\n"
 
 
-class Projects(DatabaseTest):
+class ProjectTest(DatabaseTest):
+    """A small project folder, without any tests of its own."""
+
     def setUp(self):
         super().setUp()
         main.app.dependency_overrides[get_db] = lambda: self.cur
@@ -80,6 +82,8 @@ class Projects(DatabaseTest):
     def file_id(self, name):
         return self.cur.execute("SELECT id FROM files WHERE display_name = %s;", (name,)).fetchone()["id"]
 
+
+class Projects(ProjectTest):
     def test_only_the_changed_function_is_embedded_again(self):
         project = self.open()
         self.assertEqual(self.files(project), {"src/app.py": "ready", "README.md": "ready"})
@@ -119,10 +123,10 @@ class Projects(DatabaseTest):
         self.write("tsconfig.json", '{ // a comment\n "strict": true }')
         project = self.open()
         self.assertEqual(self.files(project), {
-            ".env.example": "ready", "package-lock.json": "skipped", "logo.png": "skipped",
+            ".env.example": "ready", "package-lock.json": "skipped", "logo.png": "indexing",
             "tsconfig.json": "ready", "README.md": "ready", "src/app.py": "ready"})
         self.assertFalse(any("madeup" in text for text in self.sent))
-        self.assertEqual(self.update(project), [])
+        self.assertEqual(self.update(project), [])  # the logo waits for project/media.py
 
     def test_gitignore_is_followed(self):
         self.write(".gitignore", "private/\n*.tmp\n")

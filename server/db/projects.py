@@ -14,7 +14,9 @@ PROJECT_SQL = """
     SELECT p.folder_id AS id, d.name, p.root, p.status, p.error, p.revision, p.last_update,
            count(f.id) AS files,
            count(f.id) FILTER (WHERE f.index_status = 'ready') AS searchable,
-           count(f.id) FILTER (WHERE f.index_status = 'indexing') AS waiting
+           count(f.id) FILTER (WHERE f.index_status = 'indexing' AND NOT f.media_waiting) AS waiting,
+           -- pictures, recordings, videos and documents with pictures, read more slowly
+           count(f.id) FILTER (WHERE f.media_waiting) AS media_waiting
     FROM projects p
     JOIN folders d ON d.id = p.folder_id
     LEFT JOIN files f ON f.project_id = p.folder_id
@@ -41,6 +43,12 @@ class Projects:
         self.db.execute("INSERT INTO projects (folder_id, root) VALUES (%s, %s);", (project_id, root))
         self.db.execute("UPDATE folders SET project_id = id WHERE id = %s;", (project_id,))
         return project_id
+
+    def cut_outs(self, project_id: UUID) -> list[str]:
+        """Pictures that FolderMind made from the project's files, in storage/."""
+        return [row["disk_path"] for row in self.db.execute(
+            """SELECT p.disk_path FROM pictures p JOIN files f ON f.id = p.file_id
+               WHERE f.project_id = %s AND p.disk_path IS NOT NULL;""", (project_id,)).fetchall()]
 
     def forget(self, project_id: UUID) -> bool:
         """Removes a project from FolderMind. Its files on disk stay as they are."""

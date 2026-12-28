@@ -91,6 +91,22 @@ STAMP_SQL = """
 NO_STAMP = {"content_hash": None, "size_bytes": None, "mtime_ns": None}
 
 
+def rename_chunks(file_id: UUID, old: str, new: str) -> int:
+    """The name is part of the text of each chunk. Nothing is read again, which matters
+    for a recording or video. Returns the number of chunks."""
+    with db_session() as cur:
+        rows = cur.execute("SELECT id, chunk_text FROM document_chunks WHERE file_id = %s;", (file_id,)).fetchall()
+    before = f"File: {old}\n\n"
+    texts = [f"File: {new}\n\n{row['chunk_text'].removeprefix(before)}" for row in rows]
+    vectors = []
+    for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+        vectors += embed_texts(texts[start : start + EMBEDDING_BATCH_SIZE], "search_document: ")
+    with db_session() as cur:
+        cur.executemany("UPDATE document_chunks SET chunk_text = %s, embedding = %s WHERE id = %s;",
+                        [(text, vector, row["id"]) for text, vector, row in zip(texts, vectors, rows)])
+    return len(rows)
+
+
 def save_without_chunks(file_id: UUID, status: str, stamp: dict) -> None:
     """For a project file with nothing to search. It is not tried again until it changes."""
     with db_session() as cur:

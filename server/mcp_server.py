@@ -95,6 +95,7 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
     pictures = "\n".join(
         ", ".join([f"{p['folder_path'].rstrip('/')}/{p['display_name']}",
                    *(f"{name} {redact(str(value))}" for name, value in p["location"].items())])
+        + (f", on disk {p['disk_path']}" if p["project_id"] else "")
         + f" (likeness {p['similarity']:.3f})"
         for p in found["pictures"])
     pictures = f"Pictures that may look like this:\n{pictures}" if pictures else ""
@@ -213,12 +214,14 @@ def read_document(file_name: str, folder_path: str = "", sheet: str = "", headin
 @mcp.tool()
 def list_projects() -> str:
     """List the project folders FolderMind follows: their folder on disk, how many files
-    they have and whether all changes are searchable yet (waiting is 0). Search one with
+    they have and whether all changes are searchable yet (waiting is 0). media_waiting counts pictures,
+    recordings, videos and documents with pictures that are still to be read. Search one with
     folder_path="/<name>". Files are edited in the folder on disk, not here."""
     with db_session() as cur:
         projects = Projects(cur).all()
     return json.dumps([
-        {name: project[name] for name in ("name", "root", "status", "error", "files", "searchable", "waiting")}
+        {name: project[name] for name in ("name", "root", "status", "error", "files", "searchable", "waiting",
+                                               "media_waiting")}
         for project in projects
     ], ensure_ascii=False)
 

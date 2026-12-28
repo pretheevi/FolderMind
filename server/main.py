@@ -9,7 +9,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
 from db.migrate import migrate
-from project import watcher
+from project import media, watcher
 from search.reranker import reranker
 from routes import bin, files, folders, preview, projects, search
 
@@ -19,8 +19,10 @@ async def lifespan(app: FastAPI):
     # in the background, so the server answers while the model loads
     threading.Thread(target=reranker.warm_up, daemon=True).start()
     watcher.start()
+    media.start()
     yield
     watcher.stop()
+    media.stop()
 
 
 class InitializeServerAndDatabase:
