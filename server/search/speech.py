@@ -93,25 +93,31 @@ def _exists(file_id: UUID) -> bool:
         return cur.execute("SELECT 1 FROM files WHERE id = %s;", (file_id,)).fetchone() is not None
 
 
-def index_recording(file_id: UUID, filename: str, path: str) -> None:
+def hear_and_save(file_id: UUID, filename: str, path: str) -> list[tuple[float, str]] | None:
+    """Save the transcript. Returns its passages as (start, text), or None if the file
+    was deleted in the meantime."""
     started = time.perf_counter()
     lines = []
     for said in speech_model.hear(path):
         lines += said
-        if not _exists(file_id):  # deleted for good in the meantime
-            return
+        if not _exists(file_id):
+            return None
     logger.info("%s: %d sentences heard in %.1fs", filename, len(lines), time.perf_counter() - started)
-    if not lines:
-        rag.set_status(file_id, "ready")  # music, for example; it can still be played
-        return
     with rag.db_session() as cur:
         cur.execute("DELETE FROM transcript_lines WHERE file_id = %s;", (file_id,))
         cur.executemany(
             "INSERT INTO transcript_lines (file_id, position, start_seconds, end_seconds, text) "
             "VALUES (%s, %s, %s, %s, %s);",
             [(file_id, position, *line) for position, line in enumerate(lines)])
-    found = passages(lines)
-    rag.index_file(file_id, filename, [text for _, text in found], times=[start for start, _ in found])
+    return passages(lines)
+
+
+def index_recording(file_id: UUID, filename: str, path: str) -> None:
+    found = hear_and_save(file_id, filename, path)
+    if found:
+        rag.index_file(file_id, filename, [text for _, text in found], times=[start for start, _ in found])
+    elif found is not None:
+        rag.set_status(file_id, "ready")  # music, for example; it can still be played
 
 
 def index_recording_in_background(file_id: UUID, filename: str, path: str) -> None:
@@ -129,11 +135,15 @@ def transcript(cur, file_id: UUID) -> list[dict]:
 
 
 def words_by_minute(cur, file_id: UUID) -> dict[int, str]:
-    """What was said in each minute, with the times. Minute 1 is the first."""
+    """What was said in each minute, with the times, and what a video showed as text.
+    Minute 1 is the first."""
+    entries = [(line["start_seconds"], line["text"]) for line in transcript(cur, file_id)]
+    entries += [(row["start_seconds"], "On screen: " + row["words"].replace("\n", " | ")) for row in cur.execute(
+        "SELECT start_seconds, words FROM pictures "
+        "WHERE file_id = %s AND start_seconds IS NOT NULL AND words <> '';", (file_id,)).fetchall()]
     minutes = {}
-    for line in transcript(cur, file_id):
-        minutes.setdefault(int(line["start_seconds"]) // 60 + 1, []).append(
-            f"[{clock(line['start_seconds'])}] {line['text']}")
+    for start, text in sorted(entries):
+        minutes.setdefault(int(start) // 60 + 1, []).append(f"[{clock(start)}] {text}")
     return {minute: "\n".join(lines) for minute, lines in minutes.items()}
 
 

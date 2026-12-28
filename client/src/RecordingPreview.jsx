@@ -12,7 +12,7 @@ function clock(seconds) {
 function note(file, lines) {
   if (file.index_status === 'indexing') return 'What is said appears here when indexing finishes.';
   if (file.index_status === 'failed') return 'Indexing failed, so there is no transcript.';
-  return lines ? 'No speech was found in this recording.' : 'Loading…';
+  return lines ? 'No speech was found.' : 'Loading…';
 }
 
 // The sentences of a search result, as the first and the one after the last
@@ -24,11 +24,13 @@ function passage(lines, target) {
   return [from, to];
 }
 
-// A recording with what is said in it. Clicking a sentence plays it, and a search
+// A recording, or a video when `Player` is "video", with what is said in it. Clicking a sentence plays it, and a search
 // result goes to its sentence without starting the sound.
-export default function AudioPreview({ file, target }) {
+export default function RecordingPreview({ file, target, Player = 'audio' }) {
   const [lines, setLines] = useState(null);
   const [error, setError] = useState('');
+  const [sized, setSized] = useState(false);
+  const [unplayable, setUnplayable] = useState(false);
   const [now, setNow] = useState(-1); // seconds
   const player = useRef(null);
   const list = useRef(null);
@@ -53,8 +55,12 @@ export default function AudioPreview({ file, target }) {
   useEffect(() => {
     if (target?.seconds === undefined || !lines) return;
     player.current.currentTime = target.seconds;
-    list.current?.children[passage(lines, target)[0]]?.scrollIntoView({ block: 'start' });
   }, [target, lines]);
+
+  // again when the video gets its size, which moves the list
+  useEffect(() => {
+    if (target) list.current?.children[passage(lines, target)[0]]?.scrollIntoView({ block: 'start' });
+  }, [target, lines, sized]);
 
   const play = (line) => {
     player.current.currentTime = line.start_seconds;
@@ -63,17 +69,19 @@ export default function AudioPreview({ file, target }) {
 
   return (
     <div className="h-full min-h-0 flex flex-col">
-      <audio
+      <Player
         ref={player}
         controls
         preload="metadata"
         src={fileUrl(id)}
         aria-label={file.display_name}
+        onLoadedMetadata={() => setSized(true)}
         onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
         onSeeked={(e) => setNow(e.currentTarget.currentTime)}
-        onError={() => setError('This browser cannot play the recording.')}
-        className="shrink-0 block w-[calc(100%-1.5rem)] mx-3 my-3"
+        onError={() => setUnplayable(true)}
+        className={`shrink-0 block w-[calc(100%-1.5rem)] mx-3 my-3 ${Player === 'video' ? 'max-h-[60%] bg-black' : ''}`}
       />
+      {unplayable && <Message error>This browser cannot play this file. Its contents can still be searched.</Message>}
       {error && <Message error>{error}</Message>}
       {!error && !lines?.length && <Message>{note(file, lines)}</Message>}
       {lines?.length > 0 && (

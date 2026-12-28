@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowUp, CircleX, ClipboardPaste, Copy, File, FileCode, FileImage, FileMusic, FileSpreadsheet, FileText, Folder,
+  ArrowLeft, ArrowUp, CircleX, ClipboardPaste, Copy, File, FileCode, FileImage, FileMusic, FilePlay, FileSpreadsheet, FileText, Folder,
   FolderCode, FolderOpen, FolderPlus, FolderSearch, FolderUp, Globe, Link, Minimize2, Minus, Monitor, Palette, Pencil,
   RefreshCw, Scissors, Search, Square, Trash2, Undo2, Upload,
 } from 'lucide-react';
@@ -43,7 +43,7 @@ const RETRO = {
   bin: recycleBin, binFull: recycleBin,
   folder, folderOpen: folderPink, folderEmpty: folderPink, folderNew, project: github,
   copy, cut, paste, rename: note,
-  pdf: book, sheet: sheetFile, text: textFile, markdown: textEditor, web: webFile, code: script, image: imageFile, audio: page, other: page,
+  pdf: book, sheet: sheetFile, text: textFile, markdown: textEditor, web: webFile, code: script, image: imageFile, audio: page, video: page, other: page,
 };
 
 // The modern style has pictures for large icons, and line icons where a picture
@@ -52,14 +52,14 @@ const LARGE = {
   rag: glassSearch, files: glassFolder, bin: glassBin, binFull: glassBinFull,
   folder: glassFolder, folderOpen: glassFolder, folderEmpty: glassFolderEmpty, project: glassProject,
   pdf: glassDocument, sheet: glassSheet, text: glassDocument, markdown: glassDocument, web: glassDocument,
-  code: glassDocument, image: glassImage, audio: glassDocument, other: glassDocument,
+  code: glassDocument, image: glassImage, audio: glassDocument, video: glassDocument, other: glassDocument,
 };
 const SMALL = {
   brand: FolderSearch, rag: FolderSearch, files: FolderOpen, computer: Monitor, theme: Palette,
   bin: Trash2, binFull: Trash2,
   folder: Folder, folderOpen: FolderOpen, folderEmpty: Folder, folderNew: FolderPlus, project: FolderCode,
   copy: Copy, cut: Scissors, paste: ClipboardPaste, rename: Pencil,
-  pdf: FileText, sheet: FileSpreadsheet, text: FileText, markdown: FileText, web: Globe, code: FileCode, image: FileImage, audio: FileMusic, other: File,
+  pdf: FileText, sheet: FileSpreadsheet, text: FileText, markdown: FileText, web: Globe, code: FileCode, image: FileImage, audio: FileMusic, video: FilePlay, other: File,
   search: Search, upload: Upload, folderUp: FolderUp, refresh: RefreshCw, restore: Undo2, empty: CircleX,
   minimize: Minus, maximize: Square, unmaximize: Minimize2, back: ArrowLeft, up: ArrowUp, link: Link,
 };

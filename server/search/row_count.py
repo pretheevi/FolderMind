@@ -4,9 +4,9 @@ import logging
 import re
 from uuid import UUID
 
-from document.audio import is_audio
 from document.doc_loader import DocLoader
 from document.picture import is_picture
+from document.video import is_recording
 from document.sheet_formatter import format_workbook, row_section
 from search.rag import file_scope, db_session
 from search.speech import words_by_minute
@@ -98,7 +98,7 @@ def _file_rows(path: str) -> list[tuple]:
 
 def _words_in(cur, file: dict) -> list[str] | None:
     """What was read or heard in a picture or recording; None for any other file."""
-    if is_audio(file["disk_path"]):
+    if is_recording(file["disk_path"]):
         return list(words_by_minute(cur, file["id"]).values())
     if is_picture(file["disk_path"]):
         return [row["words"] for row in cur.execute(

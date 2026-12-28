@@ -38,7 +38,7 @@ React app ──upload──> FastAPI ──> split into chunks ──> Ollama e
 Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
 ```
 
-1. A file is uploaded (up to 20 MB, or 100 MB for a recording) and validated.
+1. A file is uploaded (up to 20 MB, 100 MB for a recording or 500 MB for a video) and validated.
 2. It is read into its natural sections (headings, pages, rows, requests).
 3. Sections are split into chunks and embedded with `nomic-embed-text`
    (768 numbers per chunk), in the background.
@@ -46,7 +46,8 @@ Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
 
 Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
 `.xlsx`, including Postman collections, pictures: `.png` `.jpg` `.jpeg` `.webp` `.gif`,
-and recordings: `.mp3` `.m4a` `.wav` `.ogg` `.opus` `.flac` `.aac`.
+recordings: `.mp3` `.m4a` `.wav` `.ogg` `.opus` `.flac` `.aac`,
+and videos: `.mp4` `.m4v` `.mov` `.webm` `.mkv`.
 In a project folder, code and any other
 text file too.
 
@@ -125,15 +126,32 @@ recording there, next to a transcript. Clicking a sentence plays it.
 - To use another model, set `SPEECH_MODEL` in `server/.env`, such as `Systran/faster-whisper-base`,
   and download it with the command in [Run](#run).
 
+### Videos
+
+A video is found in three ways, and a result opens it at that moment: by what is said, as in
+a recording, by how it looks, and by the text on screen, as in a picture.
+
+- One frame is taken every 5 seconds, or up to 600 spread over a long video. A frame that
+  looks like the one before is skipped, so a slide counts once. Something shown for less than
+  5 seconds can be missed.
+- Text on screen is saved where it appears first, not again on every frame.
+- Search shows the best frame of a video only, because its frames look much alike.
+- Speech can be searched first, while the frames are still being read. A made-up 73-second talk
+  with five slides took 26 seconds. A video that moves all the time takes about 2 seconds a
+  frame, so an hour of it can take over half an hour, and it is read in the background.
+- A small copy of each frame is kept in `storage/`, for the search results.
+- A browser may not play every video, such as some `.mkv` and `.mov` files. It can still be searched.
+- It needs both the picture models and the speech model; see [Run](#run).
+
 ### What is stored
 
 | Where | What |
 |---|---|
-| `server/storage/` | The original file, unchanged, and the pictures from inside documents |
+| `server/storage/` | The original file, unchanged, the pictures from inside documents and small copies of video frames |
 | `folders`, `files` | Folder tree, file name, path, size, indexing status |
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
-| `transcript_lines` | One per sentence in a recording, with its start and end |
-| `pictures` | One per picture or scanned page: its file, page, heading or row, size, words and the embedding of its look |
+| `transcript_lines` | One per sentence in a recording or video, with its start and end |
+| `pictures` | One per picture, scanned page or video frame: its file, page, heading, row or time, size, words and the embedding of its look |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
 | `projects` | One per project folder: where it is, its state and its last update |
@@ -272,7 +290,7 @@ from a project has the real path in `disk_path`, so an assistant can edit that f
 | Method and path | Does |
 |---|---|
 | `GET /files/{id}/content` | The original file |
-| `GET /files/{id}/transcript` | What is said in a recording, sentence by sentence with times |
+| `GET /files/{id}/transcript` | What is said in a recording or video, sentence by sentence with times |
 | `GET /files/{id}/pictures/{picture_id}` | One picture of a search result |
 | `GET /files/{id}/sheets` | Saved sheets of an Excel file |
 | `GET /files/{id}/sheets/{position}/rows?offset=&limit=` | Cleaned rows, a page at a time |
@@ -362,10 +380,10 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
 ```
 
 - `pictures` lists pictures that look like the question, each with `picture_id`, `file_id`,
-  `file_name`, `folder_path`, `location` (page, heading, or sheet and row), `width`, `height` and `similarity`. It is empty when none is close, and in
+  `file_name`, `folder_path`, `location` (page, heading, time, or sheet and row), `width`, `height` and `similarity`. It is empty when none is close, and in
   later rounds (with `exclude_chunk_ids`). Words in a picture are in `chunks`.
 - `picture_id` in a chunk is set when its text was read from a picture or a scanned page.
-- `location` holds `page`, `time` and `seconds` (in a recording), `sheet` and `row`, or `heading`, and only what is
+- `location` holds `page`, `time` and `seconds` (in a recording or video), `sheet` and `row`, or `heading`, and only what is
   known. It is empty for a plain text file.
 - `score` is empty when the hybrid order was used. A neighbour has no score; it
   names its match in `neighbour_of`.
@@ -539,7 +557,7 @@ To upload pictures, also download the two picture models once (about 130 MB):
 cd server; .\venv\Scripts\python.exe -m search.pictures
 ```
 
-To upload recordings, download the speech model once (about 490 MB):
+To upload recordings or videos, download the speech model once (about 490 MB):
 
 ```powershell
 cd server; .\venv\Scripts\python.exe -m search.speech
@@ -676,7 +694,7 @@ run and not changed after it. Result on 27 December 2026:
 - Pictures inside documents, and scanned PDFs, are not read in project folders.
 - Charts and drawings that are not stored as pictures, as in many PDFs, are not found.
 - Speech is sometimes heard wrongly, above all names, rare words and noisy recordings.
-- A server restart ends the reading of a recording, which must then be uploaded again.
+- A server restart ends the reading of a recording or video, which must then be uploaded again.
 - Pictures are not described, so a question about their meaning can miss them.
 
 ## Plans
@@ -686,13 +704,11 @@ Nothing in this section is built yet.
 ### Next: more kinds of media
 
 Pictures uploaded as single files, and those in PDF, Word and Excel files, are done; see
-[Pictures](#pictures). So are [recordings](#recordings).
+[Pictures](#pictures). So are [recordings](#recordings) and [videos](#videos).
 The next steps, in order:
 
-1. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
-   The upload limit of 20 MB has to grow for this.
-2. **Pictures, audio and video in project folders**, with the same code.
-3. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+1. **Pictures, audio and video in project folders**, with the same code.
+2. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
    graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
    run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
    name on a receipt.

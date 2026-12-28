@@ -77,8 +77,8 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
     Pictures that look like the question are listed by name at the end. This compares
     how they look, so a name there is a hint, not proof. Words in a picture are found
     like any other text, and read_document returns all of them.
-    A result from a recording has the time where it was said; the text was heard by a
-    speech model, so names and rare words can be wrong.
+    A result from a recording or video has its time in it; speech was heard by a model,
+    so names and rare words can be wrong. "On screen:" is text that a video showed.
 
     Files of a project also show where they are on disk. Edit them there; the search
     follows within a few seconds."""
@@ -198,7 +198,8 @@ def read_document(file_name: str, folder_path: str = "", sheet: str = "", headin
     heading reads that heading and the smaller ones below it. sheet is needed for an
     Excel file with several sheets. start and end are row numbers in Excel and CSV
     files, page numbers in PDFs, minutes in recordings (the first is 1) and section
-    numbers in other files. A recording gives what was said, with the times.
+    numbers in other files. A recording gives what was said and what a video
+    showed as text, with the times.
     At most max_chars characters are returned (default 20,000, at most 100,000). If
     next_offset is not null there is more: call again with it as offset. Do not claim
     to have read a whole document until next_offset is null."""

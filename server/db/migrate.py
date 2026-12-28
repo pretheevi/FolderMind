@@ -83,6 +83,8 @@ STATEMENTS = [
     "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS heading text",
     "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS sheet_name text",
     "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS row_number int",
+    # when a video shows it
+    "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS start_seconds real",
     # the picture whose words a chunk holds
     """ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS picture_id uuid
        REFERENCES pictures(id) ON DELETE SET NULL""",

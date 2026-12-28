@@ -77,7 +77,8 @@ def check_ready() -> None:
     word_reader.load()
 
 
-NOWHERE = dict.fromkeys(("page_number", "section_number", "heading", "sheet_name", "row_number"))
+NOWHERE = dict.fromkeys((
+    "page_number", "section_number", "heading", "sheet_name", "row_number", "start_seconds"))
 
 
 def save(cur, file_id: UUID, picture, look: list[float] | None, words: str = "",
@@ -86,9 +87,9 @@ def save(cur, file_id: UUID, picture, look: list[float] | None, words: str = "",
     return cur.execute(
         """
         INSERT INTO pictures (id, file_id, page_number, section_number, heading, sheet_name, row_number,
-                              disk_path, embedding, width, height, words)
+                              start_seconds, disk_path, embedding, width, height, words)
         VALUES (%(id)s, %(file_id)s, %(page_number)s, %(section_number)s, %(heading)s, %(sheet_name)s,
-                %(row_number)s, %(disk_path)s, %(look)s, %(width)s, %(height)s, %(words)s) RETURNING id;
+                %(row_number)s, %(start_seconds)s, %(disk_path)s, %(look)s, %(width)s, %(height)s, %(words)s) RETURNING id;
         """,
         {**NOWHERE, **(place or {}), "id": picture_id or uuid4(), "file_id": file_id,
          "disk_path": disk_path, "look": look, "width": picture.width, "height": picture.height,
@@ -126,12 +127,17 @@ LITTLE_TEXT = 60  # a page-sized picture with less text than this is a photo, no
 MAX_PICTURES = 300  # in one document; scanned pages do not count
 
 
-def save_cut_out(file_id: UUID, picture, words: str, place: dict) -> UUID:
-    """A picture from a document, on disk and in the database."""
+def save_cut_out(file_id: UUID, picture, words: str, place: dict, largest: int | None = None) -> UUID:
+    """A picture from a document, on disk and in the database. The one on disk is made
+    smaller when a side has more than `largest` pixels."""
     picture_id = uuid4()
     path = Path("storage", f"{picture_id}.webp")
     look = look_model.embed(picture)
-    picture.save(path, quality=85)
+    copy = picture
+    if largest and max(picture.size) > largest:
+        copy = picture.copy()
+        copy.thumbnail((largest, largest))
+    copy.save(path, quality=85)
     try:
         with rag.db_session() as cur:
             return save(cur, file_id, picture, look, words, place, path.as_posix(), picture_id)
@@ -175,12 +181,13 @@ def read_office_picture(file_id: UUID, found) -> list[tuple[str, UUID, None]]:
 
 
 def index_document(file_id: UUID, filename: str, sections: list[str], units, read,
-                   sheets: list[dict] | None = None, pages: list[int] | None = None) -> None:
+                   sheets: list[dict] | None = None, pages: list[int] | None = None,
+                   times: list[float] | None = None) -> None:
     """The text first, so it can be found soon, then the pictures. A problem with those
-    never costs the text. `units` are the pages or pictures to look at, and `read` saves
-    one and returns (words, picture id, page) for each picture in it."""
+    never costs the text. `units` are the pages, pictures or frames to look at, and `read`
+    saves one and returns (words, picture id, page or time) for each picture in it."""
     if sections:
-        rag.index_file(file_id, filename, sections, sheets, pages, status="indexing")
+        rag.index_file(file_id, filename, sections, sheets, pages, status="indexing", times=times)
     started = time.perf_counter()
     found, problems = [], 0
     try:
@@ -193,7 +200,7 @@ def index_document(file_id: UUID, filename: str, sections: list[str], units, rea
                 return
             except Exception:
                 problems += 1
-                logger.exception("%s: page or picture %d could not be read", filename, unit.number)
+                logger.exception("%s: page, picture or frame %d could not be read", filename, unit.number)
     except ValueError as error:
         problems += 1
         logger.warning("%s: pictures not read: %s", filename, error)
@@ -206,6 +213,7 @@ def index_document(file_id: UUID, filename: str, sections: list[str], units, rea
             file_id, filename, sections + [words for words, _, _ in with_words], sheets,
             None if pages is None else pages + [page for _, _, page in with_words],
             pictures=[None] * len(sections) + [picture for _, picture, _ in with_words],
+            times=None if times is None else times + [start for _, _, start in with_words],
         )
     else:
         if sheets is not None and not sections:  # not saved yet, but the app lists them

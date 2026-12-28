@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from 'react';
-import AudioPreview from './AudioPreview';
 import CsvPreview from './CsvPreview';
 import { indentJson, indentXml } from './format';
 import { fileUrl } from './api';
@@ -7,6 +6,7 @@ import HtmlPreview from './HtmlPreview';
 import JsonText from './JsonText';
 import OriginalPreview from './OriginalPreview';
 import PdfPreview from './PdfPreview';
+import RecordingPreview from './RecordingPreview';
 import SheetPreview from './SheetPreview';
 import TextPreview from './TextPreview';
 import XmlPreview from './XmlPreview';
@@ -69,8 +69,9 @@ const picture = [{
 }];
 for (const ext of ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg']) VIEWS[ext] = picture;
 
-const recording = [{ id: 'recording', show: (file, target) => <AudioPreview key={file.content_hash} file={file} target={target} /> }];
-for (const ext of ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac']) VIEWS[ext] = recording;
+const recording = (Player) => [{ id: 'recording', show: (file, target) => <RecordingPreview key={file.content_hash} file={file} target={target} Player={Player} /> }];
+for (const ext of ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac']) VIEWS[ext] = recording('audio');
+for (const ext of ['mp4', 'm4v', 'mov', 'webm', 'mkv']) VIEWS[ext] = recording('video');
 
 const LARGEST_TEXT = 2 * 1024 * 1024;
 // these load once, so a new version on disk needs a new preview

@@ -80,13 +80,20 @@ CHUNK_SQL = """
     LEFT JOIN sheets s ON s.id = r.sheet_id
 """
 PICTURE_SQL = """
-    SELECT p.id, p.file_id, p.page_number, p.heading, p.sheet_name, p.row_number, p.width, p.height,
-           f.display_name, f.disk_path, f.folder_id, f.project_id,
-           1 - (p.embedding <=> %(vector)s::vector) AS similarity
-    FROM pictures p
-    JOIN files f ON p.file_id = f.id
-    WHERE 1 - (p.embedding <=> %(vector)s::vector) >= %(least)s {scope}
-    ORDER BY p.embedding <=> %(vector)s::vector
+    SELECT * FROM (
+        SELECT p.id, p.file_id, p.page_number, p.heading, p.sheet_name, p.row_number, p.start_seconds,
+               p.width, p.height, f.display_name, f.disk_path, f.folder_id, f.project_id,
+               1 - (p.embedding <=> %(vector)s::vector) AS similarity,
+               -- a video has many frames alike, so only its best one is shown
+               row_number() OVER (
+                   PARTITION BY p.file_id, CASE WHEN p.start_seconds IS NULL THEN p.id END
+                   ORDER BY p.embedding <=> %(vector)s::vector) AS nth
+        FROM pictures p
+        JOIN files f ON p.file_id = f.id
+        WHERE 1 - (p.embedding <=> %(vector)s::vector) >= %(least)s {scope}
+    ) AS found
+    WHERE nth = 1
+    ORDER BY similarity DESC
     LIMIT %(limit)s;
 """
 FOLDER_PATHS_SQL = """
@@ -230,6 +237,10 @@ def add_neighbours(cur, hits: list[dict], exclude: list[UUID]) -> list[dict]:
     return result
 
 
+def moment(seconds: float) -> dict:
+    return {"time": clock(seconds), "seconds": round(seconds, 1)}
+
+
 def location(chunk: dict) -> dict:
     """Where in its file a chunk came from. Only what is known is included."""
     text = FILE_PREFIX.sub("", chunk["chunk_text"])
@@ -238,7 +249,7 @@ def location(chunk: dict) -> dict:
     if chunk["page_number"] is not None:
         place["page"] = chunk["page_number"]
     if chunk["start_seconds"] is not None:
-        place["time"], place["seconds"] = clock(chunk["start_seconds"]), round(chunk["start_seconds"], 1)
+        place |= moment(chunk["start_seconds"])
     if chunk["sheet_name"] is not None:
         place["sheet"], place["row"] = chunk["sheet_name"], chunk["row_number"]
     elif kind.endswith(".xlsx") and (match := SHEET_ROW.match(text)):
@@ -293,6 +304,8 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
         place = {"page": "page_number", "heading": "heading", "sheet": "sheet_name", "row": "row_number"}
         picture["location"] = {name: picture[column] for name, column in place.items()
                                if picture[column] is not None}
+        if picture["start_seconds"] is not None:
+            picture["location"] |= moment(picture["start_seconds"])
 
     returned = [chunk["id"] for chunk in chunks]
     returned += [copy["id"] for hit in hits for copy in hit["duplicates"]]

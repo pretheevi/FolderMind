@@ -20,6 +20,7 @@ from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
 from document.audio import SpeechUnavailable, is_audio
+from document.video import is_recording, is_video
 from document.picture import PictureSearchUnavailable, is_picture
 from document.office_pictures import has_pictures
 from document.pdf_pictures import shows_something
@@ -27,6 +28,7 @@ from search.pictures import (
     check_ready, index_office_in_background, index_pdf_in_background, index_picture_in_background,
     words_by_place)
 from search.speech import index_recording_in_background, speech_model, transcript
+from search.video import index_video_in_background
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -73,6 +75,7 @@ def remove_from_disk(path: str) -> None:
 router = APIRouter()
 MAX_UPLOAD_MB = 20
 MAX_AUDIO_MB = 100  # about two hours of ordinary MP3
+MAX_VIDEO_MB = 500
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
@@ -91,13 +94,14 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             shutil.copyfileobj(file.file, buffer)
 
         size_bytes = os.path.getsize(temporary_disk_path)
-        picture, recording = is_picture(filename), is_audio(filename)
-        largest = MAX_AUDIO_MB if recording else MAX_UPLOAD_MB
+        picture, recording = is_picture(filename), is_recording(filename)
+        largest = (MAX_VIDEO_MB if is_video(filename) else
+                   MAX_AUDIO_MB if is_audio(filename) else MAX_UPLOAD_MB)
         if size_bytes > largest * 1024 * 1024:
             raise HTTPException(status_code=413, detail=f"File is larger than {largest} MB.")
 
         try:
-            if picture:
+            if picture or is_video(filename):
                 check_ready()
             if recording:
                 speech_model.find()
@@ -151,7 +155,8 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             return row
         if recording:
             background_tasks.add_task(
-                index_recording_in_background, file_id, filename, permanent_disk_path)
+                index_video_in_background if is_video(filename) else index_recording_in_background,
+                file_id, filename, permanent_disk_path)
             return row
         if pages is not None:
             background_tasks.add_task(
@@ -237,7 +242,7 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
 @router.get("/{file_id}/transcript")
 def get_transcript(file_id: UUID, db: DB = Depends(get_db)):
     file = get_live_file(file_id, db)
-    if not is_audio(file["disk_path"]):
+    if not is_recording(file["disk_path"]):
         raise HTTPException(status_code=400, detail="Only recordings have a transcript.")
     return {"file_id": file_id, "file_name": file["display_name"], "lines": transcript(db, file_id)}
 

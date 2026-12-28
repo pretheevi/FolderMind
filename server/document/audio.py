@@ -82,8 +82,12 @@ def pieces(path: str) -> Iterator[tuple[float, object]]:
     """The recording in parts of about 5 minutes, as (its start in seconds, sound)."""
     import numpy
 
-    start, waiting, length = 0, [], 0
+    waiting, length = [], 0
     with _open(path) as recording:
+        # in a video the sound may begin a little later than the picture
+        sound = recording.streams.audio[0]
+        late = float((sound.start_time or 0) * sound.time_base) - (recording.start_time or 0) / 1_000_000
+        start = round(max(0.0, late) * RATE)
         for part in _samples(recording):
             waiting.append(part)
             length += len(part)

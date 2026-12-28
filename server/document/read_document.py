@@ -3,9 +3,9 @@ closest pieces; this is for when the whole text around them matters."""
 import re
 from pathlib import Path
 
-from document.audio import is_audio
 from document.doc_loader import DocLoader
 from document.picture import is_picture, open_picture, word_reader
+from document.video import is_recording
 from document.sheet_formatter import format_workbook, row_section
 from document.redact import redact
 
@@ -55,7 +55,7 @@ def _parts(path: str, sheet: str, words: dict) -> tuple[str, str | None, list[tu
             {number: row_section(name, number, data).removeprefix(label)
              for number, data in found[0]["rows"]},
             {number: text for (on_sheet, number), text in words.items() if on_sheet == name})
-    if is_audio(path):
+    if is_recording(path):
         return "minute", None, [(n, redact(text)) for n, text in sorted(words.items())]
     if is_picture(path):
         words = word_reader.read(open_picture(path))
@@ -107,8 +107,8 @@ def read_text(path: str, sheet: str = "", heading: str = "", start: int | None =
     total = len(parts)
     if not parts and is_picture(path):
         raise ValueError("There is no readable text in this picture.")
-    if not parts and is_audio(path):
-        raise ValueError("There is no transcript. Nobody speaks in this recording, or it is still being indexed.")
+    if not parts and is_recording(path):
+        raise ValueError("There is no transcript. This recording has no speech or readable text, or it is still being indexed.")
     if heading.strip():
         if unit != "section":
             raise ValueError(f"This file is divided into {unit}s, not headings. Use start and end.")

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from document.audio import AUDIO_TYPES, check_recording
 from document.picture import PICTURE_TYPES, open_picture
+from document.video import VIDEO_TYPES, check_video
 
 
 class DocumentValidator:
@@ -29,6 +30,7 @@ class DocumentValidator:
         }
         supported_extensions |= dict.fromkeys(PICTURE_TYPES, self.validate_picture)
         supported_extensions |= dict.fromkeys(AUDIO_TYPES, self.validate_recording)
+        supported_extensions |= dict.fromkeys(VIDEO_TYPES, self.validate_video)
         if extension not in supported_extensions:
             raise ValueError(f"Unsupported file extension: {extension}")
         return supported_extensions[extension]()
@@ -55,6 +57,10 @@ class DocumentValidator:
 
     def validate_recording(self) -> bool:
         check_recording(self.file_path)
+        return True
+
+    def validate_video(self) -> bool:
+        check_video(self.file_path)
         return True
 
     def validate_txt(self) -> bool:
