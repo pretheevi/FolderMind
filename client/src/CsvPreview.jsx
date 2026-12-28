@@ -72,7 +72,7 @@ function Table({ headers, rows, target }) {
                 <tr
                   key={index}
                   ref={index === at ? marked : null}
-                  className={index === at ? 'bg-[var(--selected)]' : 'hover:bg-[var(--hover)]'}
+                  className={index === at ? 'bg-[var(--mark)]' : 'hover:bg-[var(--hover)]'}
                 >
                   <td className="sticky left-0 px-2 py-1 text-right tabular-nums text-[var(--text-3)] bg-[var(--surface-2)] border-r border-b border-[var(--border)]">
                     {index + 1}

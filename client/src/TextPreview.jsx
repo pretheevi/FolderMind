@@ -33,7 +33,7 @@ export default function TextPreview({ file, target, format = asIs, Text = Plain 
       <pre className="m-0 px-6 py-4 text-xs leading-relaxed whitespace-pre-wrap break-words">
         <Text text={shown} start={0} end={start} />
         {found && (
-          <mark ref={mark} className="scroll-mt-4 bg-[var(--selected)] text-inherit">
+          <mark ref={mark} className="scroll-mt-4 bg-[var(--mark)] text-inherit">
             <Text text={shown} start={start} end={end} />
           </mark>
         )}

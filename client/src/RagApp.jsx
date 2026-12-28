@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { drag } from './drag';
 import Explorer from './Explorer';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import Preview from './Preview';
 import SearchWindow from './SearchWindow';
 import { FileIcon } from './ui';
-import workspace from './icons/workspace.png';
 
 // Find, search and read files: the folder tree, the open files and the search window
 export default function RagApp({ files, tabs: view, searching, onCloseSearch }) {
@@ -37,7 +36,7 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
 
       <section aria-label="Preview" className="window flex-1 min-w-0 @4xl:min-w-60 min-h-0 flex flex-col">
         <div className="titlebar pink">
-          {active ? <FileIcon name={active.display_name} size={18} /> : <PixelIcon icon={workspace} size={18} />}
+          {active ? <FileIcon name={active.display_name} size={18} /> : <Icon name="rag" size={18} />}
           <h2 className="m-0 truncate text-sm font-medium">Preview</h2>
           {active && <span className="truncate text-xs">{active.display_name}</span>}
         </div>
@@ -75,7 +74,7 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
         <div className="sunken flex-1 min-h-0 mx-1 mb-1 overflow-hidden">
           {!tabs.length && (
             <div className="h-full grid place-content-center justify-items-center gap-3 p-8">
-              <PixelIcon icon={workspace} size={68} />
+              <Icon name="rag" size={68} />
               <p className="pixel m-0 text-center text-base text-[var(--text-2)]">
                 Click a file to preview it. Double-click to keep its tab open.
               </p>

@@ -1,0 +1,371 @@
+/* The modern style: graphite, flat panels, and teal for what is selected or can be
+   used. It comes after index.css and changes only what differs from the retro style. */
+:root[data-style='modern'] {
+  --pixel: var(--reading);
+  --reading: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+
+  --bg: #dfe3e4;
+  --bg-2: #cdd4d5;
+  --menubar: #f4f6f6;
+  --frame: #eceff0;
+  --surface: #ffffff;
+  --surface-2: #f4f6f6;
+  --hover: #e9edee;
+  --selected: #d3ebe7;
+  --border: #d5dbdc;
+  --text: #1a2222;
+  --text-2: #465252;
+  --text-3: #5b6767;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --folder: #6b7777;
+  --good: #2f8f4e;
+  --maybe: #b97a00;
+  --pink: #0f766e66; /* the line to drag between panels */
+
+  --mark: #fff0c2;
+  --paper-mark: #fff0c2;
+  --paper-line: #e0b84a;
+  --bevel-light: var(--border);
+  --bevel-dark: var(--border);
+  --outline: var(--border);
+  --edge: #00000014;
+  --shadow: 0 2px 6px #0000000f, 0 12px 28px -4px #00000026;
+  --shadow-front: 0 4px 9px -1px #00000014, 0 12px 24px -2px #0000001f, 0 28px 56px -6px #0000003d;
+  --icon-edge: drop-shadow(0 0 0.5px #00000080) drop-shadow(0 2px 3px #00000026);
+
+  --json-name: #0b6b63;
+  --json-string: #8a3b12;
+  --json-number: #1d4fa8;
+  --json-word: #7a2e8c;
+  --json-brace: #465252;
+  --json-bracket: #7a5b00;
+}
+
+:root[data-style='modern'][data-theme='dark'] {
+  --bg: #3a3a3d;
+  --bg-2: #28282a;
+  --menubar: #1b1b1d;
+  --frame: #161618;
+  --surface: #1b1b1e;
+  --surface-2: #232327;
+  --hover: #2c2c31;
+  --selected: #1f4540;
+  --border: #35353b;
+  --text: #ececee;
+  --text-2: #bdbdc4;
+  --text-3: #a2a2aa;
+  --accent: #4fd1c0;
+  --on-accent: #0d211e;
+  --danger: #ff8a80;
+  --folder: #a9a9b1;
+  --good: #5fcf86;
+  --maybe: #f0b75e;
+  --pink: #4fd1c066;
+
+  --mark: #55451a;
+  --edge: #ffffff1a;
+  --shadow: 0 2px 6px #0003, 0 12px 28px -4px #0006;
+  --shadow-front: 0 4px 9px -1px #0000001f, 0 12px 24px -2px #0000003d, 0 28px 56px -6px #0000008a;
+  --icon-edge: drop-shadow(0 0 0.75px #ffffff9c) drop-shadow(0 2px 4px #00000059);
+
+  --json-name: #6fdccd;
+  --json-string: #f2b28c;
+  --json-number: #9cc4ff;
+  --json-word: #e0a6f0;
+  --json-brace: #bdbdc4;
+  --json-bracket: #e8cf7a;
+}
+
+[data-style='modern'] {
+  .desktop {
+    background: linear-gradient(150deg, var(--bg), var(--bg-2));
+  }
+
+  .menubar {
+    border-top: 1px solid var(--edge);
+  }
+
+  .menubar h1 {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  /* menus and app windows float, and panels inside a window lie flat */
+  .window {
+    padding: 0;
+    background: var(--surface-2);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+  }
+
+  .app-window {
+    background: var(--frame);
+    border-radius: 12px;
+  }
+
+  .app-window.active {
+    box-shadow: var(--shadow-front);
+  }
+
+  .app-window.inset-0 {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .app-window .window {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+
+  .titlebar,
+  .titlebar.pink {
+    height: 2.25rem;
+    padding: 0 0.5rem 0 0.75rem;
+    background: none;
+    color: var(--text);
+  }
+
+  .titlebar.tall {
+    height: 2.5rem;
+  }
+
+  .titlebar h2 {
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .app-window:not(.active) > .titlebar {
+    background: none;
+    color: var(--text-3);
+  }
+
+  .titlebar > svg,
+  .menubar > svg {
+    color: var(--accent);
+  }
+
+  .btn {
+    background: var(--surface-2);
+    border-color: var(--border);
+    border-radius: 7px;
+    box-shadow: none;
+    font-size: 0.8125rem;
+  }
+
+  .menubar .btn,
+  .btn.icon-btn {
+    background: none;
+    border-color: transparent;
+  }
+
+  .btn:enabled:hover {
+    background: var(--hover);
+  }
+
+  .btn.pressed,
+  .btn.pressed:enabled:hover,
+  .btn:enabled:active {
+    background: var(--selected);
+    box-shadow: none;
+  }
+
+  .btn[type='submit'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .btn[type='submit']:enabled:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+
+  .menu-item {
+    margin: 0;
+    padding: 0.4rem 0.625rem;
+    border-radius: 6px;
+  }
+
+  .menu-item:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .menu {
+    padding: 4px;
+  }
+
+  .desktop-icon,
+  .tile {
+    border-radius: 10px;
+  }
+
+  .desktop-icon .label {
+    background: none;
+    border-color: transparent;
+    font-size: 0.8125rem;
+  }
+
+  .desktop-icon:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  .desktop-icon.selected {
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+  }
+
+  .desktop-icon .label,
+  .desktop-icon:hover .label,
+  .desktop-icon.selected .label {
+    background: none;
+  }
+
+  .glass-icon img {
+    filter: var(--icon-edge);
+  }
+
+  /* the kind of file, at the foot of the page icon */
+  .icon-label {
+    position: absolute;
+    left: 50%;
+    bottom: 11%;
+    transform: translateX(-50%);
+    padding: 1px 3px;
+    border-radius: 3px;
+    background: #2f3336;
+    color: #fff;
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+  }
+
+  /* lists and previews fill their panel, and fields have a border */
+  .sunken {
+    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+
+  :is(input, textarea, nav).sunken {
+    border-color: var(--border);
+  }
+
+  :is(input, textarea).sunken:focus-visible {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+
+  .status {
+    border-color: transparent;
+  }
+
+  .tab,
+  .sheet-tab {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .tab {
+    border-radius: 7px 7px 0 0;
+  }
+
+  .tab:not(.active):hover {
+    background: var(--hover);
+  }
+
+  .tab.active,
+  .sheet-tab.active {
+    background: var(--surface);
+  }
+
+  .tab.active {
+    box-shadow: inset 0 2px var(--accent);
+  }
+
+  .sheet-tab.active {
+    box-shadow: inset 0 -2px var(--accent);
+  }
+
+  .expander,
+  .expander.open {
+    width: 7px;
+    height: 7px;
+    margin: 0 3px 0 1px;
+    border: solid var(--text-3);
+    border-width: 0 1.5px 1.5px 0;
+    background: none;
+    transform: rotate(-45deg);
+  }
+
+  .expander.open {
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .tree-row {
+    margin: 0 4px;
+    border-radius: 6px;
+  }
+
+  .tree-row svg {
+    color: var(--folder);
+  }
+
+  /* a line from an open folder down to its last item */
+  .tree-group {
+    position: relative;
+  }
+
+  .tree-group::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 4px;
+    left: calc(var(--line) + 4px);
+    width: 1px;
+    background: var(--border);
+  }
+
+  .dot {
+    border: 0;
+    border-radius: 50%;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  section.window:focus-visible {
+    outline: none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-3) 55%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 6px;
+    box-shadow: none;
+  }
+
+  .markdown :is(code, pre) {
+    border-radius: 6px;
+  }
+}

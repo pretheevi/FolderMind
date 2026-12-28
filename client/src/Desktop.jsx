@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import PixelIcon from './PixelIcon';
-import heart from './icons/heart.png';
+import Icon from './Icon';
+import ThemeMenu from './ThemeMenu';
 
 // `drops` holds what makes an icon receive files, and `counts` a number to show beside a name, by app id.
 // Double-click, tap or Enter opens an app, as on a real desktop
@@ -28,7 +28,7 @@ export function DesktopIcons({ apps, counts, drops, covered, onOpen }) {
               }}
               className={`desktop-icon w-28 p-1 flex flex-col items-center gap-1.5 cursor-pointer ${selected === id ? 'selected' : ''}`}
             >
-              <PixelIcon icon={icon} size={64} />
+              <Icon name={icon} size={64} />
               <span className="label px-1.5 py-0.5 text-sm leading-tight">
                 {title}{counts[id] > 0 && ` (${counts[id]})`}
               </span>
@@ -54,7 +54,7 @@ function Clock() {
 }
 
 // `windows` are the open apps; a click brings one up, or minimizes the one on top
-export function Taskbar({ windows, activeId, theme, onToggleTheme, onSelect }) {
+export function Taskbar({ windows, activeId, onSelect }) {
   // a file held over a button brings its window up, to drop the file there
   const waiting = useRef(null);
   const wait = (id) => {
@@ -65,7 +65,7 @@ export function Taskbar({ windows, activeId, theme, onToggleTheme, onSelect }) {
 
   return (
     <footer className="menubar h-10 shrink-0 px-2 flex items-center gap-2">
-      <PixelIcon icon={heart} size={20} />
+      <Icon name="brand" size={20} />
       <h1 className="m-0 mr-1 text-lg font-medium max-sm:hidden">FolderMind</h1>
       <nav aria-label="Open apps" className="min-w-0 flex-1 flex gap-1">
         {windows.map(({ id, title, icon }) => (
@@ -80,15 +80,12 @@ export function Taskbar({ windows, activeId, theme, onToggleTheme, onSelect }) {
             onDrop={stop}
             className={`btn h-7 min-w-0 w-44 px-2 flex items-center gap-2 text-sm cursor-pointer ${id === activeId ? 'pressed' : ''}`}
           >
-            <PixelIcon icon={icon} size={18} />
+            <Icon name={icon} size={18} />
             <span className="truncate">{title}</span>
           </button>
         ))}
       </nav>
-      <button type="button" onClick={onToggleTheme} className="btn h-7 shrink-0 px-2 flex items-center gap-2 text-sm cursor-pointer">
-        <PixelIcon icon={theme === 'dark' ? 'sun' : 'moon'} />
-        <span className="max-sm:sr-only">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-      </button>
+      <ThemeMenu />
       <Clock />
     </footer>
   );

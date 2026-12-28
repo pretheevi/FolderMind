@@ -36,7 +36,11 @@ requests from this address only.
 | `LockedFrame.jsx` | The frame for Word and HTML files: no scripts, nothing from other servers |
 | `passage.js` | Finds a search passage in text, CSV, JSON and XML files |
 | `api.js` | Calls to the server, and its address |
-| `index.css` | Colours of both themes, at the top |
-| `icons/` | Pictures; the small drawn icons are in `PixelIcon.jsx` |
+| `theme.js`, `ThemeMenu.jsx` | The chosen style and colours, and the menu that changes them |
+| `index.css` | The retro style and everything both styles share |
+| `modern.css` | What the modern style changes |
+| `Icon.jsx` | Which picture each icon name has in each style |
+| `icons/`, `PixelIcon.jsx` | Retro pictures, and the small drawn retro icons |
+| `icons/modern/` | Large icons of the modern style, made with an AI image tool. The small ones come from Lucide |
 
-To add an app, add it to `APPS` and `content` in `App.jsx`.
+To add an app, add it to `APPS` and `content` in `App.jsx`, and its icon to `Icon.jsx`.

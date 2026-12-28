@@ -3,17 +3,11 @@ import { formatDate, formatSize, inProject, isProject, nameOf } from './api';
 import BinList from './BinList';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { FileIcon, IconButton, Message } from './ui';
 import UploadInputs from './UploadInputs';
 import { listingOf, livePath } from './useFiles';
 import { useMenu } from './useMenu';
-import bin from './icons/recycle-bin.png';
-import computer from './icons/computer.png';
-import folderIcon from './icons/folder-pink.png';
-import folderNew from './icons/folder-new.png';
-import projectIcon from './icons/github.png';
-import pasteIcon from './icons/paste.png';
 
 const HOME = { path: [], bin: false };
 const STATUS = { indexing: 'Indexing', failed: 'Indexing failed', skipped: 'Not searched' };
@@ -96,12 +90,17 @@ export default function FileExplorer({ files, onOpenFile }) {
     remove: (entry) => files.remove(entry),
   };
 
+  // only known for folders that have been opened
+  const isEmpty = (id) => {
+    const inside = listings[id];
+    return !!inside && !inside.error && !inside.folders.length && !inside.files.length;
+  };
   const tile = (type, item) => (
     <Tile
       key={item.id}
       name={nameOf(item)}
       title={type === 'file' ? `${nameOf(item)} · ${formatSize(item.size_bytes)} · ${formatDate(item.created_at)}` : nameOf(item)}
-      icon={type === 'folder' ? <PixelIcon icon={isProject(item) ? projectIcon : folderIcon} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
+      icon={type === 'folder' ? <Icon name={isProject(item) ? 'project' : isEmpty(item.id) ? 'folderEmpty' : 'folderOpen'} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
       note={STATUS[item.index_status]}
       selected={selectedId === item.id}
       faded={clipboard?.action === 'cut' && clipboard.item.id === item.id}
@@ -134,7 +133,7 @@ export default function FileExplorer({ files, onOpenFile }) {
         />
         <nav aria-label="Folder path" className="sunken h-7 min-w-48 flex-1 flex items-center overflow-x-auto text-[13px] whitespace-nowrap">
           <button type="button" onClick={() => go(HOME)} {...dropPlace([], files)} className={`${crumb} shrink-0 flex items-center gap-1.5`}>
-            <PixelIcon icon={computer} /> My files
+            <Icon name="computer" /> My files
           </button>
           {place.bin && <span className="px-1.5">› Bin</span>}
           {!place.bin && path.map((folder, i) => (
@@ -148,15 +147,15 @@ export default function FileExplorer({ files, onOpenFile }) {
         </nav>
         {place.bin ? (
           <button type="button" disabled={!count} onClick={files.emptyBin} className="btn h-7 px-2 flex items-center gap-2 text-sm cursor-pointer disabled:opacity-40 disabled:cursor-default">
-            <PixelIcon icon="empty" /> Empty the Bin
+            <Icon name="empty" /> Empty the Bin
           </button>
         ) : (
           <>
-            {clipboard && !locked && <IconButton icon={pasteIcon} label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
-            <IconButton icon={folderNew} label="New folder" disabled={locked} onClick={actions.newFolder} />
+            {clipboard && !locked && <IconButton icon="paste" label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
+            <IconButton icon="folderNew" label="New folder" disabled={locked} onClick={actions.newFolder} />
             <IconButton icon="upload" label="Upload files" disabled={locked || !!files.progress} onClick={actions.uploadFiles} />
             <IconButton icon="folderUp" label="Upload folder" disabled={locked || !!files.progress} onClick={actions.uploadFolder} />
-            {!path.length && <IconButton icon={projectIcon} label="Open a project folder" onClick={files.openProject} />}
+            {!path.length && <IconButton icon="project" label="Open a project folder" onClick={files.openProject} />}
           </>
         )}
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />
@@ -180,7 +179,7 @@ export default function FileExplorer({ files, onOpenFile }) {
                 <Tile
                   name="Bin"
                   title="Deleted files and folders"
-                  icon={<PixelIcon icon={bin} size={48} />}
+                  icon={<Icon name={files.binned.items.length ? 'binFull' : 'bin'} size={48} />}
                   note={files.binned.items.length > 0 && `${files.binned.items.length} inside`}
                   selected={selectedId === 'bin'}
                   dragging={dropPlace('bin', files)}

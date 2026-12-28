@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { drag } from './drag';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 
-const BUTTON = 'btn size-6 shrink-0 grid place-items-center text-[var(--text)] cursor-pointer';
+const BUTTON = 'btn icon-btn size-6 shrink-0 grid place-items-center text-[var(--text)] cursor-pointer';
 const NARROWEST = 380;
 const LOWEST = 280;
 const REACHABLE = 80; // this much of a window always stays on the desktop
@@ -103,14 +103,14 @@ export default function AppWindow({
       className={`window app-window absolute flex-col ${active ? 'active' : ''} ${maximized ? 'inset-0' : ''} ${minimized ? 'hidden' : 'flex'}`}
     >
       <div className="titlebar tall select-none touch-none" onPointerDown={move} onDoubleClick={(e) => !e.target.closest('button') && onMaximize(!maximized)}>
-        <PixelIcon icon={icon} size={20} />
+        <Icon name={icon} size={20} />
         <h2 className="m-0 mr-auto truncate text-base font-medium">{title}</h2>
         {tools}
         <button type="button" title="Minimize to the taskbar" aria-label={`Minimize ${title}`} onClick={onMinimize} className={BUTTON}>
-          <PixelIcon icon="minimize" size={14} />
+          <Icon name="minimize" size={14} />
         </button>
         <button type="button" title={sizeLabel} aria-label={`${sizeLabel} ${title}`} onClick={() => onMaximize(!maximized)} className={BUTTON}>
-          <PixelIcon icon={maximized ? 'unmaximize' : 'maximize'} size={14} />
+          <Icon name={maximized ? 'unmaximize' : 'maximize'} size={14} />
         </button>
         <button type="button" title="Close" aria-label={`Close ${title}`} onClick={onClose} className={BUTTON}>
           <X size={14} />

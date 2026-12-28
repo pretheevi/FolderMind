@@ -1,6 +1,6 @@
 import BinList from './BinList';
 import { dropPlace } from './dragDrop';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { IconButton } from './ui';
 
 // The Bin in a window of its own
@@ -10,7 +10,7 @@ export default function BinApp({ files }) {
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="shrink-0 p-1 flex items-center gap-1">
         <button type="button" disabled={!count} onClick={files.emptyBin} className="btn h-7 mr-auto px-2 flex items-center gap-2 text-sm cursor-pointer disabled:opacity-40 disabled:cursor-default">
-          <PixelIcon icon="empty" /> Empty the Bin
+          <Icon name="empty" /> Empty the Bin
         </button>
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />
       </div>

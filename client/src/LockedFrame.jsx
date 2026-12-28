@@ -56,7 +56,7 @@ export default function LockedFrame({ file, target, css, draw, fit, headings }) 
   }, [file.id, frame, draw, fit]);
 
   useEffect(() => {
-    if (state.ready && target?.heading) goToHeading(frame.querySelectorAll(headings), target.heading, '#eabfc6');
+    if (state.ready && target?.heading) goToHeading(frame.querySelectorAll(headings), target.heading, getComputedStyle(document.documentElement).getPropertyValue('--paper-mark'));
   }, [target, state.ready, frame, headings]);
 
   return (

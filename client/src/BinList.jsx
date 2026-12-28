@@ -1,7 +1,6 @@
 import { formatDate } from './api';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { FileIcon, IconButton } from './ui';
-import folderIcon from './icons/folder.png';
 
 // What is in the Bin, each with a way back and a way out
 export default function BinList({ files }) {
@@ -16,7 +15,7 @@ export default function BinList({ files }) {
           title={`${item.name}\nFrom ${item.old_path} · deleted ${formatDate(item.deleted_at)}`}
           className="pl-2 pr-0.5 py-0.5 flex items-center gap-1.5 hover:bg-[var(--hover)]"
         >
-          {item.type === 'folder' ? <PixelIcon icon={folderIcon} size={20} /> : <FileIcon name={item.name} />}
+          {item.type === 'folder' ? <Icon name="folder" size={20} /> : <FileIcon name={item.name} />}
           <span className="min-w-0 mr-auto leading-tight">
             <span className="block truncate">{item.name}</span>
             <span className="block truncate text-[11px] text-[var(--text-2)]">{item.old_path}</span>

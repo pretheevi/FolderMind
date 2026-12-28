@@ -1,7 +1,7 @@
 # FolderMind
 
-A document manager that AI assistants can search. Upload and organize files in a
-retro desktop in the browser, and let Claude or another assistant answer
+A document manager that AI assistants can search. Upload and organize files on a
+small desktop in the browser, and let Claude or another assistant answer
 questions from them.
 
 The server has **no chat model**. It does the retrieval; the assistant writes the
@@ -19,13 +19,13 @@ answer from the text it gets back.
 
 *Every file type has a preview.*
 
-![A desktop with three icons, FolderMind RAG, File Explorer and Bin, above a taskbar](docs/screenshots/desktop-light.png)
+![Two windows on a dark desktop. The File Explorer lies over the FolderMind RAG window](docs/screenshots/windows-dark.png)
 
-*The app is a small desktop. Double-click an icon to open it.*
+*The app is a small desktop, with windows you can move and resize.*
 
-![The File Explorer window lies over the FolderMind RAG window](docs/screenshots/windows-light.png)
+![The same search in the retro style, with pixel icons, navy title bars and pink buttons](docs/screenshots/retro-light.png)
 
-*Move and resize the windows to see both apps at once. The bakery files are made up.*
+*The retro style. Both styles have light and dark colours. The bakery files are made up.*
 
 ## How it works
 
@@ -348,12 +348,13 @@ resize it, and double-click the title bar for full size and back.
 - **Bin:** deleted files, with buttons to restore them, delete them for good or empty
   the Bin. Its icon shows how many there are.
 
-All show the same files, and a change in one shows in the others. The taskbar also
-has the light and dark theme button.
+All show the same files, and a change in one shows in the others. The **Theme**
+button in the taskbar changes the look: a modern or a retro style, each in light or dark
+colours or the same as your computer. Your browser remembers the choice.
 
 - **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
   paste, delete and copy path, in both apps. The folder tree also has a name filter.
-- **Projects:** the button with the cat opens a project folder by its path. The status
+- **Projects:** the "Open a project folder" button opens a project folder by its path. The status
   line shows whether it is up to date, and an open file follows its changes on disk.
 - **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
   over a taskbar button to bring that window up. Drop files or folders from your

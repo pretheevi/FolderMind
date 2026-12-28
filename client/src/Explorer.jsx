@@ -4,20 +4,14 @@ import { formatDate, formatSize, inProject, isProject, nameOf } from './api';
 import Bin from './Bin';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { FileIcon, IconButton } from './ui';
 import UploadInputs from './UploadInputs';
 import { listingOf, livePath } from './useFiles';
 import { useMenu } from './useMenu';
-import computer from './icons/computer.png';
-import folderIcon from './icons/folder.png';
-import folderNew from './icons/folder-new.png';
-import folderOpen from './icons/folder-pink.png';
-import projectIcon from './icons/github.png';
-import pasteIcon from './icons/paste.png';
 
 const STATUS = {
-  indexing: { color: 'var(--folder)', label: 'Indexing' },
+  indexing: { color: 'var(--maybe)', label: 'Indexing' },
   failed: { color: 'var(--danger)', label: 'Failed' },
 };
 
@@ -124,14 +118,14 @@ export default function Explorer({ files, activeId, onOpen }) {
           }}
           onContextMenu={(e) => showMenu(e, type, item, path)}
           style={{ paddingLeft: 8 + path.length * 12 }}
-          className={`group h-7 pr-1 flex items-center gap-1.5 text-[13px] cursor-pointer ${
+          className={`tree-row group h-7 pr-1 flex items-center gap-1.5 text-[13px] cursor-pointer ${
             isSelected ? 'bg-[var(--selected)]' : 'hover:bg-[var(--hover)]'
           } ${isCut ? 'opacity-45' : ''}`}
         >
           {type === 'folder' ? (
             <>
               <span aria-hidden="true" className={`expander ${open ? 'open' : ''}`} />
-              <PixelIcon icon={isProject(item) ? projectIcon : open ? folderOpen : folderIcon} size={20} />
+              <Icon name={isProject(item) ? 'project' : open ? 'folderOpen' : 'folder'} size={20} />
             </>
           ) : (
             <span className="pl-5 flex">
@@ -142,7 +136,7 @@ export default function Explorer({ files, activeId, onOpen }) {
           {status && (
             <span
               title={status.label}
-              className={`size-2 shrink-0 border border-[var(--text)] ${item.index_status === 'indexing' ? 'animate-pulse' : ''}`}
+              className={`dot size-2 shrink-0 border border-[var(--text)] ${item.index_status === 'indexing' ? 'animate-pulse' : ''}`}
               style={{ background: status.color }}
             />
           )}
@@ -155,7 +149,7 @@ export default function Explorer({ files, activeId, onOpen }) {
             <Ellipsis size={14} />
           </button>
         </div>
-        {open && <div role="group">{renderChildren(item.id, [...path, item])}</div>}
+        {open && <div role="group" className="tree-group" style={{ '--line': `${13 + path.length * 12}px` }}>{renderChildren(item.id, [...path, item])}</div>}
       </div>
     );
   };
@@ -189,15 +183,15 @@ export default function Explorer({ files, activeId, onOpen }) {
   return (
     <div className="window h-full min-h-0 flex flex-col select-none">
       <div className="titlebar">
-        <PixelIcon icon={computer} size={18} />
+        <Icon name="computer" size={18} />
         <h2 className="m-0 truncate text-sm font-medium">Explorer</h2>
       </div>
       <div className="shrink-0 p-1 flex flex-wrap items-center gap-1 border-b border-[var(--bevel-dark)]">
-        {clipboard && !locked && <IconButton icon={pasteIcon} label={`Paste into ${where}`} onClick={actions.paste} />}
-        <IconButton icon={folderNew} label={`New folder in ${where}`} disabled={locked} onClick={actions.newFolder} />
+        {clipboard && !locked && <IconButton icon="paste" label={`Paste into ${where}`} onClick={actions.paste} />}
+        <IconButton icon="folderNew" label={`New folder in ${where}`} disabled={locked} onClick={actions.newFolder} />
         <IconButton icon="upload" label={`Upload files to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFiles} />
         <IconButton icon="folderUp" label={`Upload folder to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFolder} />
-        <IconButton icon={projectIcon} label="Open a project folder" onClick={files.openProject} />
+        <IconButton icon="project" label="Open a project folder" onClick={files.openProject} />
         <IconButton icon="refresh" label="Refresh" onClick={reload} />
       </div>
 

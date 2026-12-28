@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { api, itemsPath } from './api';
 import { drag } from './drag';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { FileIcon } from './ui';
 
 const LIMIT = 5; // matches per request
@@ -14,7 +14,7 @@ const NARROWEST = 280;
 function strength(score) {
   if (score === null) return null;
   if (score >= 0.5) return { label: 'Strong match', color: 'var(--good)' };
-  if (score >= 0.02) return { label: 'Possible match', color: 'var(--folder)' };
+  if (score >= 0.02) return { label: 'Possible match', color: 'var(--maybe)' };
   return { label: 'Not sure, check it', color: 'var(--text-3)' };
 }
 
@@ -89,7 +89,7 @@ function Result({ result, onOpen }) {
       <div className="mt-1.5 flex items-center gap-2 text-[11px]">
         {match && (
           <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 border border-[var(--text)]" style={{ background: match.color }} />
+            <span aria-hidden="true" className="dot size-2 border border-[var(--text)]" style={{ background: match.color }} />
             {match.label}
           </span>
         )}
@@ -211,12 +211,12 @@ export default function SearchWindow({ open, onOpen, onClose }) {
         className="absolute inset-y-0 -left-2 w-2 cursor-col-resize touch-none hover:bg-[var(--pink)]"
       />
       <div className="titlebar">
-        <PixelIcon icon="search" />
+        <Icon name="search" />
         <h2 className="m-0 mr-auto text-sm font-medium">Search</h2>
-        <button type="button" title="Clear the question and results" aria-label="Clear search" onClick={clear} className="btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
-          <PixelIcon icon="refresh" size={14} />
+        <button type="button" title="Clear the question and results" aria-label="Clear search" onClick={clear} className="btn icon-btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
+          <Icon name="refresh" size={14} />
         </button>
-        <button type="button" title="Close" aria-label="Close search" onClick={onClose} className="btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
+        <button type="button" title="Close" aria-label="Close search" onClick={onClose} className="btn icon-btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
           <X size={12} />
         </button>
       </div>

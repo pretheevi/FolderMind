@@ -1,44 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
-const KEY = 'foldermind-theme';
+// How the app looks: a style, and a light or dark mode that can follow the computer
+export const STYLES = [{ id: 'modern', label: 'Modern' }, { id: 'retro', label: 'Retro' }];
+export const MODES = [
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'computer', label: 'Same as computer' },
+];
+
+const KEYS = { style: 'foldermind-style', mode: 'foldermind-theme' };
 const system = window.matchMedia('(prefers-color-scheme: dark)');
 
-// storage can be blocked in the browser; the button then works until a reload
-function saved() {
+// storage can be blocked in the browser; a choice then lasts until a reload
+function saved(name, options) {
   try {
-    const theme = localStorage.getItem(KEY);
-    return theme === 'light' || theme === 'dark' ? theme : null;
+    const value = localStorage.getItem(KEYS[name]);
+    return options.some((option) => option.id === value) ? value : null;
   } catch {
     return null;
   }
 }
 
-const current = () => saved() ?? (system.matches ? 'dark' : 'light');
-const apply = (theme) => {
-  document.documentElement.dataset.theme = theme;
-};
-apply(current()); // before the first drawing, so the page does not flash
+let look = { style: saved('style', STYLES) ?? 'modern', mode: saved('mode', MODES) ?? 'computer' };
+const listeners = new Set();
 
-// Follows the computer's setting until the button is used, then remembers the choice
-export function useTheme() {
-  const [theme, setTheme] = useState(current);
-
-  useEffect(() => apply(theme), [theme]);
-
-  useEffect(() => {
-    const follow = () => !saved() && setTheme(system.matches ? 'dark' : 'light');
-    system.addEventListener('change', follow);
-    return () => system.removeEventListener('change', follow);
-  }, []);
-
-  const toggle = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    try {
-      localStorage.setItem(KEY, next);
-    } catch {
-      // not remembered
-    }
-    setTheme(next);
-  };
-  return [theme, toggle];
+function apply() {
+  const dark = look.mode === 'dark' || (look.mode === 'computer' && system.matches);
+  Object.assign(document.documentElement.dataset, { style: look.style, theme: dark ? 'dark' : 'light' });
 }
+apply(); // before the first drawing, so the page does not flash
+system.addEventListener('change', apply);
+
+// `change` is such as { style: 'retro' } or { mode: 'dark' }
+export function setLook(change) {
+  look = { ...look, ...change };
+  apply();
+  try {
+    for (const [name, value] of Object.entries(change)) localStorage.setItem(KEYS[name], value);
+  } catch {
+    // not remembered
+  }
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const useLook = () => useSyncExternalStore(subscribe, () => look);

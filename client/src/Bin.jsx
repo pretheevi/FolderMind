@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import BinList from './BinList';
 import { dropPlace } from './dragDrop';
-import PixelIcon from './PixelIcon';
+import Icon from './Icon';
 import { IconButton } from './ui';
-import bin from './icons/recycle-bin.png';
 
 // The Bin below the folder tree, opened by a click
 export default function Bin({ files }) {
@@ -20,7 +19,7 @@ export default function Bin({ files }) {
           className="h-full min-w-0 flex-1 pl-2 flex items-center gap-1.5 text-left cursor-pointer hover:bg-[var(--hover)]"
         >
           <span aria-hidden="true" className={`expander ${open ? 'open' : ''}`} />
-          <PixelIcon icon={bin} size={20} />
+          <Icon name="bin" size={20} />
           <span>Bin</span>
           {count > 0 && <span className="text-xs text-[var(--text-2)]">({count})</span>}
         </button>

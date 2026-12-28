@@ -3,7 +3,7 @@
 @import "@fontsource/pixelify-sans/500.css";
 @import "@fontsource/pixelify-sans/600.css";
 
-/* A retro desktop. The light colours are measured from the "Dear OS" picture:
+/* The retro style; modern.css has the other one. A retro desktop. The light colours are measured from the "Dear OS" picture:
    blue desktop, warm grey windows, navy and pink title bars. The dark ones are
    from the pixel icon set: near-black, purple and pale pink. */
 :root {
@@ -25,6 +25,10 @@
   --accent: #172d76;
   --danger: #98203b;
   --folder: #7a4a00;
+  --maybe: #7a4a00;
+  --mark: var(--selected); /* the passage a search result opens */
+  --paper-mark: #eabfc6; /* the same on sheets and pages, which are always light */
+  --paper-line: #c97d8f;
   --good: #2f8f4e;
   --drawn: #3d62b8;
 
@@ -62,6 +66,7 @@
   --accent: #f7a8cf;
   --danger: #ff8fa6;
   --folder: #ffd27a;
+  --maybe: #ffd27a;
   --good: #6fcf8b;
   --drawn: #6fb6f2;
 
@@ -155,6 +160,18 @@ body {
   box-shadow: inset 1px 1px var(--bevel-dark), inset -1px -1px var(--bevel-light);
 }
 
+/* a line in a menu */
+.menu-item:hover {
+  background: var(--titlebar);
+  color: #fff;
+}
+
+/* above the right end of the taskbar */
+.theme-menu {
+  inset: auto 0.5rem 3rem auto;
+  margin: 0;
+}
+
 /* icons on the desktop and in the File Explorer */
 .desktop-icon .label {
   font-family: var(--pixel);
@@ -228,11 +245,11 @@ body {
 
 /* the row of a search result; the sheet is always light */
 .found {
-  box-shadow: inset 0 2px #c97d8f, inset 0 -2px #c97d8f;
+  box-shadow: inset 0 2px var(--paper-line), inset 0 -2px var(--paper-line);
 }
 
 th.found {
-  background: #eabfc6;
+  background: var(--paper-mark);
   font-weight: 700;
 }
 
