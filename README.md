@@ -38,14 +38,15 @@ React app ──upload──> FastAPI ──> split into chunks ──> Ollama e
 Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
 ```
 
-1. A file is uploaded (up to 20 MB) and validated.
+1. A file is uploaded (up to 20 MB, or 100 MB for a recording) and validated.
 2. It is read into its natural sections (headings, pages, rows, requests).
 3. Sections are split into chunks and embedded with `nomic-embed-text`
    (768 numbers per chunk), in the background.
 4. An assistant asks a question and answers from the returned text.
 
 Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
-`.xlsx`, including Postman collections, and pictures: `.png` `.jpg` `.jpeg` `.webp` `.gif`.
+`.xlsx`, including Postman collections, pictures: `.png` `.jpg` `.jpeg` `.webp` `.gif`,
+and recordings: `.mp3` `.m4a` `.wav` `.ogg` `.opus` `.flac` `.aac`.
 In a project folder, code and any other
 text file too.
 
@@ -106,6 +107,24 @@ the sheet and row under its top left corner. A search result opens the file ther
   placed *in* an Excel cell instead of over the cells.
 - As with a PDF, the text can be searched first, and one file can have up to 300 pictures.
 
+### Recordings
+
+Speech in a recording is turned into text on your computer by `faster-whisper` with the
+`small` Whisper model. Every sentence keeps its time, so a search result opens the
+recording there, next to a transcript. Clicking a sentence plays it.
+
+- It runs in the background, one recording at a time. On a 4-core laptop an hour of speech
+  takes about 17 minutes. It can be searched when all of it is done.
+- On a made-up meeting of 73 seconds with computer voices, about 9 of 100 words differed, mostly
+  because numbers and dates were written another way. With loud noise added it was 10 of 100,
+  and names were heard wrongly. The faster `base` model got 21 wrong with that noise.
+- Pauses and music are left out. A recording without speech can be played, not searched.
+- Several languages are understood, but search works best in English. One recording is read
+  in one language. It is not noted who is speaking.
+- A recording can be up to 4 hours long.
+- To use another model, set `SPEECH_MODEL` in `server/.env`, such as `Systran/faster-whisper-base`,
+  and download it with the command in [Run](#run).
+
 ### What is stored
 
 | Where | What |
@@ -113,6 +132,7 @@ the sheet and row under its top left corner. A search result opens the file ther
 | `server/storage/` | The original file, unchanged, and the pictures from inside documents |
 | `folders`, `files` | Folder tree, file name, path, size, indexing status |
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
+| `transcript_lines` | One per sentence in a recording, with its start and end |
 | `pictures` | One per picture or scanned page: its file, page, heading or row, size, words and the embedding of its look |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
@@ -252,6 +272,7 @@ from a project has the real path in `disk_path`, so an assistant can edit that f
 | Method and path | Does |
 |---|---|
 | `GET /files/{id}/content` | The original file |
+| `GET /files/{id}/transcript` | What is said in a recording, sentence by sentence with times |
 | `GET /files/{id}/pictures/{picture_id}` | One picture of a search result |
 | `GET /files/{id}/sheets` | Saved sheets of an Excel file |
 | `GET /files/{id}/sheets/{position}/rows?offset=&limit=` | Cleaned rows, a page at a time |
@@ -344,7 +365,7 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
   `file_name`, `folder_path`, `location` (page, heading, or sheet and row), `width`, `height` and `similarity`. It is empty when none is close, and in
   later rounds (with `exclude_chunk_ids`). Words in a picture are in `chunks`.
 - `picture_id` in a chunk is set when its text was read from a picture or a scanned page.
-- `location` holds `page`, `sheet` and `row`, or `heading`, and only what is
+- `location` holds `page`, `time` and `seconds` (in a recording), `sheet` and `row`, or `heading`, and only what is
   known. It is empty for a plain text file.
 - `score` is empty when the hybrid order was used. A neighbour has no score; it
   names its match in `neighbour_of`.
@@ -518,6 +539,12 @@ To upload pictures, also download the two picture models once (about 130 MB):
 cd server; .\venv\Scripts\python.exe -m search.pictures
 ```
 
+To upload recordings, download the speech model once (about 490 MB):
+
+```powershell
+cd server; .\venv\Scripts\python.exe -m search.speech
+```
+
 **3. Start the server**
 
 It creates its tables the first time, and listens on <http://127.0.0.1:8000>.
@@ -648,6 +675,8 @@ run and not changed after it. Result on 27 December 2026:
 - **Search quality on code is not measured,** and the models were made for ordinary text.
 - Pictures inside documents, and scanned PDFs, are not read in project folders.
 - Charts and drawings that are not stored as pictures, as in many PDFs, are not found.
+- Speech is sometimes heard wrongly, above all names, rare words and noisy recordings.
+- A server restart ends the reading of a recording, which must then be uploaded again.
 - Pictures are not described, so a question about their meaning can miss them.
 
 ## Plans
@@ -657,15 +686,13 @@ Nothing in this section is built yet.
 ### Next: more kinds of media
 
 Pictures uploaded as single files, and those in PDF, Word and Excel files, are done; see
-[Pictures](#pictures).
+[Pictures](#pictures). So are [recordings](#recordings).
 The next steps, in order:
 
-1. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
-   right moment.
-2. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
+1. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
    The upload limit of 20 MB has to grow for this.
-3. **Pictures, audio and video in project folders**, with the same code.
-4. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+2. **Pictures, audio and video in project folders**, with the same code.
+3. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
    graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
    run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
    name on a receipt.

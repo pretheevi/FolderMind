@@ -112,6 +112,18 @@ STATEMENTS = [
        ON document_chunks USING gin (to_tsvector('english', chunk_text))""",
     """CREATE INDEX IF NOT EXISTS document_chunks_file_idx
        ON document_chunks (file_id, chunk_index)""",
+    # what is said in a recording, sentence by sentence; a chunk holds several
+    """
+    CREATE TABLE IF NOT EXISTS transcript_lines (
+        file_id       uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        position      int NOT NULL,
+        start_seconds real NOT NULL,
+        end_seconds   real NOT NULL,
+        text          text NOT NULL,
+        PRIMARY KEY (file_id, position)
+    )
+    """,
+    "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS start_seconds real",
     # cleaned spreadsheet data: one record per sheet, one per data row
     """
     CREATE TABLE IF NOT EXISTS sheets (

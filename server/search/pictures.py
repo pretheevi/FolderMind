@@ -21,6 +21,7 @@ from document.picture import SETUP, PictureSearchUnavailable, open_picture, word
 from document.sheet_formatter import row_section
 from search import rag
 from search.reranker import THREADS
+from search.speech import words_by_minute
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -241,7 +242,8 @@ def index_office_in_background(file_id: UUID, filename: str, path: str, sections
 
 def words_by_place(cur, file_id: UUID) -> dict:
     """What was read from the pictures and scanned pages of a document: by page in a
-    PDF, by section in a Word file and by (sheet, row) in an Excel file."""
+    PDF, by section in a Word file and by (sheet, row) in an Excel file. For a
+    recording, what is said in each minute."""
     places = {}
     for row in cur.execute(
             """SELECT page_number, section_number, sheet_name, row_number, words FROM pictures
@@ -252,7 +254,7 @@ def words_by_place(cur, file_id: UUID) -> dict:
         place = (row["sheet_name"], row["row_number"]) if row["sheet_name"] is not None else (
             row["section_number"] if row["page_number"] is None else row["page_number"])
         places.setdefault(place, []).append(row["words"])
-    return {place: "\n\n".join(words) for place, words in places.items()}
+    return {place: "\n\n".join(words) for place, words in places.items()} or words_by_minute(cur, file_id)
 
 
 if __name__ == "__main__":

@@ -28,9 +28,10 @@ function body(text) {
   return plain(rest.replace(/^(#{1,6} [^\n]*\n+)+/, '').trim() || rest);
 }
 
-function place({ sheet, row, page, heading }) {
+function place({ sheet, row, page, time, heading }) {
   if (sheet) return `${sheet}${row ? `, row ${row}` : ''}`;
   if (page) return `Page ${page}`;
+  if (time) return `At ${time}`;
   return heading ? plain(heading) : '';
 }
 

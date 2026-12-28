@@ -128,8 +128,9 @@ class FileFolderHandler:
         self.db.execute(
             """
             INSERT INTO document_chunks
-                (file_id, chunk_index, chunk_text, embedding, row_id, page_number, picture_id)
-            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id, c.page_number, c.picture_id
+                (file_id, chunk_index, chunk_text, embedding, row_id, page_number, picture_id, start_seconds)
+            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id, c.page_number, c.picture_id,
+                   c.start_seconds
             FROM document_chunks c
             LEFT JOIN sheet_rows r ON r.id = c.row_id
             LEFT JOIN sheets o ON o.id = r.sheet_id
@@ -140,6 +141,14 @@ class FileFolderHandler:
             ids,
         )
         self._copy_pictures(ids)
+        self.db.execute(
+            """
+            INSERT INTO transcript_lines (file_id, position, start_seconds, end_seconds, text)
+            SELECT %(new)s, position, start_seconds, end_seconds, text
+            FROM transcript_lines WHERE file_id = %(old)s;
+            """,
+            ids,
+        )
         # a copy has chunks only if the original had finished indexing
         status = original.get("index_status")
         status = status if status in ("ready", "skipped") else "failed"

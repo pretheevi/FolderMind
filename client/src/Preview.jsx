@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import AudioPreview from './AudioPreview';
 import CsvPreview from './CsvPreview';
 import { indentJson, indentXml } from './format';
 import { fileUrl } from './api';
@@ -27,7 +28,7 @@ const source = { id: 'source', label: 'Source', title: 'The file as it was writt
 
 // The ways to look at each kind of file. The first one opens by default, and can
 // go to the `target` of a search result: a sheet and row, a page, a
-// heading, or else its text. `place` is what a view with links to other files needs.
+// time, a heading, or else its text. `place` is what a view with links to other files needs.
 const VIEWS = {
   xlsx: [
     { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
@@ -67,6 +68,9 @@ const picture = [{
   ),
 }];
 for (const ext of ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg']) VIEWS[ext] = picture;
+
+const recording = [{ id: 'recording', show: (file, target) => <AudioPreview key={file.content_hash} file={file} target={target} /> }];
+for (const ext of ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac']) VIEWS[ext] = recording;
 
 const LARGEST_TEXT = 2 * 1024 * 1024;
 // these load once, so a new version on disk needs a new preview

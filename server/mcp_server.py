@@ -77,6 +77,8 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
     Pictures that look like the question are listed by name at the end. This compares
     how they look, so a name there is a hint, not proof. Words in a picture are found
     like any other text, and read_document returns all of them.
+    A result from a recording has the time where it was said; the text was heard by a
+    speech model, so names and rare words can be wrong.
 
     Files of a project also show where they are on disk. Edit them there; the search
     follows within a few seconds."""
@@ -180,7 +182,7 @@ def stored_file(file_name: str, folder_path: str) -> tuple[str, dict]:
 @mcp.tool()
 def document_outline(file_name: str, folder_path: str = "") -> str:
     """List what one document contains: the sheets of an Excel file, or the headings,
-    pages or requests of another file, with their numbers and sizes. Use it to choose
+    pages, minutes or requests of another file, with their numbers and sizes. Use it to choose
     what to read with read_document. file_name is the exact file name."""
     return json.dumps(outline(*stored_file(file_name, folder_path)), ensure_ascii=False)
 
@@ -195,7 +197,8 @@ def read_document(file_name: str, folder_path: str = "", sheet: str = "", headin
 
     heading reads that heading and the smaller ones below it. sheet is needed for an
     Excel file with several sheets. start and end are row numbers in Excel and CSV
-    files, page numbers in PDFs and section numbers in other files.
+    files, page numbers in PDFs, minutes in recordings (the first is 1) and section
+    numbers in other files. A recording gives what was said, with the times.
     At most max_chars characters are returned (default 20,000, at most 100,000). If
     next_offset is not null there is more: call again with it as offset. Do not claim
     to have read a whole document until next_offset is null."""

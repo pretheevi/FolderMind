@@ -7,6 +7,7 @@ const KINDS = [
   { ext: ['md'], icon: 'markdown' },
   { ext: ['html'], icon: 'web' },
   { ext: ['json', 'xml'], icon: 'code' },
+  { ext: ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac'], icon: 'audio' },
   { ext: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg'], icon: 'image' },
   {
     ext: ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'py', 'java', 'kt', 'cs', 'go', 'rs', 'rb', 'php', 'c', 'h', 'cpp', 'hpp',

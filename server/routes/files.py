@@ -19,12 +19,14 @@ from routes.projects import refuse_if_in_project
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
+from document.audio import SpeechUnavailable, is_audio
 from document.picture import PictureSearchUnavailable, is_picture
 from document.office_pictures import has_pictures
 from document.pdf_pictures import shows_something
 from search.pictures import (
     check_ready, index_office_in_background, index_pdf_in_background, index_picture_in_background,
     words_by_place)
+from search.speech import index_recording_in_background, speech_model, transcript
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -69,7 +71,8 @@ def remove_from_disk(path: str) -> None:
     Path(path).unlink(missing_ok=True)
     
 router = APIRouter()
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
+MAX_UPLOAD_MB = 20
+MAX_AUDIO_MB = 100  # about two hours of ordinary MP3
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
@@ -88,18 +91,21 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             shutil.copyfileobj(file.file, buffer)
 
         size_bytes = os.path.getsize(temporary_disk_path)
-        if size_bytes > MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="File is larger than 20 MB.")
+        picture, recording = is_picture(filename), is_audio(filename)
+        largest = MAX_AUDIO_MB if recording else MAX_UPLOAD_MB
+        if size_bytes > largest * 1024 * 1024:
+            raise HTTPException(status_code=413, detail=f"File is larger than {largest} MB.")
 
-        picture = is_picture(filename)
         try:
             if picture:
                 check_ready()
+            if recording:
+                speech_model.find()
             DocumentValidator(temporary_disk_path).validate()
             sheets = pages = None
             only_pictures = False  # such as a scan, or a screenshot pasted into Word
-            if picture:
-                sections = []  # its words are read in the background
+            if picture or recording:
+                sections = []  # its words are read or heard in the background
             elif file_extension.lower() == ".pdf":
                 sections, pages = DocLoader(temporary_disk_path).load_pages()
                 only_pictures = not sections and shows_something(temporary_disk_path)
@@ -115,11 +121,11 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
                 only_pictures = has_pictures(temporary_disk_path)
             if only_pictures:
                 check_ready()
-        except PictureSearchUnavailable as error:
+        except (PictureSearchUnavailable, SpeechUnavailable) as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        if not sections and not picture and not only_pictures:
+        if not (sections or picture or recording or only_pictures):
             raise HTTPException(
                 status_code=400,
                 detail="No text could be extracted from the uploaded file.",
@@ -142,6 +148,10 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
         if picture:
             background_tasks.add_task(
                 index_picture_in_background, file_id, filename, permanent_disk_path)
+            return row
+        if recording:
+            background_tasks.add_task(
+                index_recording_in_background, file_id, filename, permanent_disk_path)
             return row
         if pages is not None:
             background_tasks.add_task(
@@ -204,7 +214,7 @@ def get_text(
     file_id: UUID,
     sheet: str = "",
     heading: str = "",  # with the smaller headings below it
-    start: Optional[int] = Query(None, ge=1),  # row, page or section number
+    start: Optional[int] = Query(None, ge=1),  # row, page, minute or section number
     end: Optional[int] = Query(None, ge=1),
     offset: int = Query(0, ge=0),  # next_offset of the previous reply
     max_chars: int = Query(DEFAULT_CHARS, ge=1, le=MAX_CHARS),
@@ -221,6 +231,15 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
     if not os.path.exists(file["disk_path"]):
         raise HTTPException(status_code=404, detail="The stored file is missing.")
     return FileResponse(file["disk_path"], filename=file["display_name"])
+
+
+# What is said in a recording, with the times. Like the file itself, nothing is masked.
+@router.get("/{file_id}/transcript")
+def get_transcript(file_id: UUID, db: DB = Depends(get_db)):
+    file = get_live_file(file_id, db)
+    if not is_audio(file["disk_path"]):
+        raise HTTPException(status_code=400, detail="Only recordings have a transcript.")
+    return {"file_id": file_id, "file_name": file["display_name"], "lines": transcript(db, file_id)}
 
 
 # A picture of a search result: the uploaded picture, or one from inside a document

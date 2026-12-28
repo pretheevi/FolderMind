@@ -14,6 +14,7 @@ import logging
 import re
 from uuid import UUID
 
+from document.audio import clock
 from search.rag import file_scope, db_session, embed_texts
 from db.bin import BIN_ID
 from search.reranker import RerankerUnavailable, reranker
@@ -70,6 +71,7 @@ KEYWORD_SQL = """
 """
 CHUNK_SQL = """
     SELECT dc.id, dc.file_id, dc.chunk_index, dc.chunk_text, dc.page_number, dc.picture_id,
+           dc.start_seconds,
            f.display_name, f.disk_path, f.folder_id, f.project_id,
            s.name AS sheet_name, r.row_number
     FROM document_chunks dc
@@ -235,6 +237,8 @@ def location(chunk: dict) -> dict:
     place = {}
     if chunk["page_number"] is not None:
         place["page"] = chunk["page_number"]
+    if chunk["start_seconds"] is not None:
+        place["time"], place["seconds"] = clock(chunk["start_seconds"]), round(chunk["start_seconds"], 1)
     if chunk["sheet_name"] is not None:
         place["sheet"], place["row"] = chunk["sheet_name"], chunk["row_number"]
     elif kind.endswith(".xlsx") and (match := SHEET_ROW.match(text)):

@@ -4,9 +4,12 @@ import logging
 import re
 from uuid import UUID
 
+from document.audio import is_audio
 from document.doc_loader import DocLoader
+from document.picture import is_picture
 from document.sheet_formatter import format_workbook, row_section
 from search.rag import file_scope, db_session
+from search.speech import words_by_minute
 from document.redact import redact
 
 logger = logging.getLogger("uvicorn.error")
@@ -93,6 +96,16 @@ def _file_rows(path: str) -> list[tuple]:
             for number, section in enumerate(DocLoader(path).load_sections(), start=1)]
 
 
+def _words_in(cur, file: dict) -> list[str] | None:
+    """What was read or heard in a picture or recording; None for any other file."""
+    if is_audio(file["disk_path"]):
+        return list(words_by_minute(cur, file["id"]).values())
+    if is_picture(file["disk_path"]):
+        return [row["words"] for row in cur.execute(
+            "SELECT words FROM pictures WHERE file_id = %s AND words <> '';", (file["id"],)).fetchall()]
+    return None
+
+
 def _values(section: str, data: dict | None) -> dict[str, str]:
     """The labelled values of a row, with secrets masked."""
     if data is None:
@@ -137,6 +150,7 @@ def count_rows(keywords: list[str], folder_id: UUID | None = None,
             {"folder": folder_id},
         ).fetchall()
         saved = _saved_rows(cur, [f["id"] for f in files])
+        words = {f["id"]: _words_in(cur, f) for f in files}
 
     rows, other_files, unreadable = [], [], []
     for file in files:
@@ -146,7 +160,7 @@ def count_rows(keywords: list[str], folder_id: UUID | None = None,
             if is_table:
                 # not saved while indexing, or if uploaded before rows were saved
                 table = saved.get(file["id"]) or _file_rows(path)
-            else:
+            elif (sections := words[file["id"]]) is None:
                 sections = DocLoader(path).load_sections()
         except (OSError, ValueError):
             logger.exception("%s: could not read for counting", name)

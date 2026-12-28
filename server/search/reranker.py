@@ -51,13 +51,13 @@ def import_libraries() -> None:
 
 
 def open_tokenizer(path: str, max_tokens: int = MAX_TOKENS):
-    from tokenizers import Tokenizer, Truncation
+    from tokenizers import Tokenizer
 
     tokenizer = Tokenizer.from_file(path)
     # cut the chunk, never the question
-    tokenizer.truncation = Truncation(max_tokens, strategy="only_second")
-    tokenizer.padding = None  # batches are padded in _infer
-    return tokenizer.compile()
+    tokenizer.enable_truncation(max_tokens, strategy="only_second")
+    tokenizer.no_padding()  # batches are padded in _infer
+    return tokenizer
 
 
 class Reranker:
