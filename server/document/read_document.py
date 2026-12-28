@@ -25,10 +25,19 @@ def _title(text: str) -> str:
     return (match.group(2) if match else line).strip()
 
 
-def _parts(path: str, sheet: str, words: dict[int, str]) -> tuple[str, str | None, list[tuple[int, str]]]:
+def _with_words(texts: dict[int, str], words: dict[int, str]) -> list[tuple[int, str]]:
+    """The parts of a Word or Excel file, with the words read from their pictures."""
+    return [
+        (n, redact("\n\n".join(filter(None, (
+            texts.get(n), n in words and f"Text in a picture:\n{words[n]}")))))
+        for n in sorted({*texts, *words})
+    ]
+
+
+def _parts(path: str, sheet: str, words: dict) -> tuple[str, str | None, list[tuple[int, str]]]:
     """What the document is divided into: the unit's name, the sheet being read,
     and every part as (number, text). `words` were read from the pictures and scanned
-    pages of a PDF, by page."""
+    pages, by the place that `words_by_place` in search/pictures.py gives them."""
     extension = Path(path).suffix.lower()
     if extension != ".xlsx" and sheet:
         raise ValueError("Only Excel files have sheets.")
@@ -41,10 +50,10 @@ def _parts(path: str, sheet: str, words: dict[int, str]) -> tuple[str, str | Non
             raise ValueError(f"{problem}. Sheets: {names}")
         name = found[0]["name"]
         label = f"## Sheet: {name}\n"  # said once by the caller, not on every row
-        return "row", name, [
-            (number, redact(row_section(name, number, data).removeprefix(label)))
-            for number, data in found[0]["rows"]
-        ]
+        return "row", name, _with_words(
+            {number: row_section(name, number, data).removeprefix(label)
+             for number, data in found[0]["rows"]},
+            {number: text for (on_sheet, number), text in words.items() if on_sheet == name})
     if is_picture(path):
         words = word_reader.read(open_picture(path))
         return "section", None, [(1, redact(words))] if words else []
@@ -56,6 +65,8 @@ def _parts(path: str, sheet: str, words: dict[int, str]) -> tuple[str, str | Non
             (n, redact("\n\n".join(filter(None, (by_page.get(n), words.get(n))))))
             for n in sorted({*by_page, *words})
         ]
+    if extension == ".docx":  # pictures before all text are in section 0
+        return "section", None, _with_words(dict(enumerate(loader.load_sections(), start=1)), words)
     unit = "row" if extension == ".csv" else "section"
     return unit, None, [
         (number, redact(text)) for number, text in enumerate(loader.load_sections(), start=1)
@@ -85,7 +96,7 @@ def _under_heading(parts: list[tuple[int, str]], heading: str) -> list[tuple[int
 
 def read_text(path: str, sheet: str = "", heading: str = "", start: int | None = None,
               end: int | None = None, offset: int = 0, max_chars: int = DEFAULT_CHARS,
-              words: dict[int, str] | None = None) -> dict:
+              words: dict | None = None) -> dict:
     """The text of a document, at most `max_chars` at a time. `start` and `end` are
     row numbers in Excel and CSV files, page numbers in PDFs and section numbers in
     the rest. Raises ValueError when the part asked for does not exist."""
@@ -129,7 +140,7 @@ def read_text(path: str, sheet: str = "", heading: str = "", start: int | None =
     }
 
 
-def outline(path: str, words: dict[int, str] | None = None) -> dict:
+def outline(path: str, words: dict | None = None) -> dict:
     """What a document contains, to choose a part to read: its sheets, or its
     sections or pages with their size."""
     if path.lower().endswith(".xlsx"):

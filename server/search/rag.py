@@ -108,19 +108,20 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
 
     `pages` holds the page number of each section of a PDF. `stamp` tells what a
     project file was when it was read. `pictures` holds the picture that each section
-    was read from, if any. `status` is what the file is afterwards."""
+    was read from, if any; those come last. `status` is what the file is afterwards."""
     started = time.perf_counter()
     # spreadsheets, PDFs and pictures are chunked section by section, so each chunk
     # knows its row, page or picture
     chunks, sources = [], []  # sources: the section each chunk came from
-    if sheets is None and pages is None and pictures is None:
-        chunks = document_chunker.chunk_document(sections, filename)
+    together = 0  # other text is chunked as a whole, so a lone heading joins what follows
+    if sheets is None and pages is None:
+        together = pictures.count(None) if pictures is not None else len(sections)
+        chunks = document_chunker.chunk_document(sections[:together], filename)
         sources = [None] * len(chunks)
-    else:
-        for position, section in enumerate(sections):
-            parts = document_chunker.chunk_document([section], filename)
-            chunks += parts
-            sources += [position] * len(parts)
+    for position, section in enumerate(sections[together:], start=together):
+        parts = document_chunker.chunk_document([section], filename)
+        chunks += parts
+        sources += [position] * len(parts)
     if not chunks:
         set_status(file_id, "failed")
         return 0, 0
@@ -168,9 +169,10 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
                 VALUES (%s, %s, %s, %s, %s, %s, %s);
                 """,
                 (file_id, idx, text_chunk, vectors[text_chunk],
-                 row_ids[source] if sheets is not None else None,
+                 # a picture has no row of its own; its text names the row
+                 row_ids[source] if sheets is not None and source < len(row_ids) else None,
                  pages[source] if pages is not None else None,
-                 pictures[source] if pictures is not None else None),
+                 pictures[source] if pictures is not None and source is not None else None),
             )
         # same transaction, so "ready" always means the chunks are saved
         cur.execute(STAMP_SQL, {**(stamp or NO_STAMP), "status": status, "id": file_id})

@@ -78,7 +78,8 @@ CHUNK_SQL = """
     LEFT JOIN sheets s ON s.id = r.sheet_id
 """
 PICTURE_SQL = """
-    SELECT p.id, p.file_id, p.page_number, p.width, p.height, f.display_name, f.disk_path, f.folder_id, f.project_id,
+    SELECT p.id, p.file_id, p.page_number, p.heading, p.sheet_name, p.row_number, p.width, p.height,
+           f.display_name, f.disk_path, f.folder_id, f.project_id,
            1 - (p.embedding <=> %(vector)s::vector) AS similarity
     FROM pictures p
     JOIN files f ON p.file_id = f.id
@@ -285,8 +286,9 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
 
     for picture in pictures:
         picture["folder_path"] = paths.get(picture["folder_id"], "/")
-        page = picture["page_number"]
-        picture["location"] = {} if page is None else {"page": page}
+        place = {"page": "page_number", "heading": "heading", "sheet": "sheet_name", "row": "row_number"}
+        picture["location"] = {name: picture[column] for name, column in place.items()
+                               if picture[column] is not None}
 
     returned = [chunk["id"] for chunk in chunks]
     returned += [copy["id"] for hit in hits for copy in hit["duplicates"]]

@@ -10,6 +10,17 @@ const Message = ({ children, error }) => (
 
 const HEAD = 'bg-[#f3f3f3] text-[#444] font-normal border-r border-b border-[#c8c8c8]';
 
+function SheetPicture({ picture }) {
+  const image = useRef(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(new Blob([picture.data], { type: picture.type }));
+    image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [picture]);
+  const { left, top, width, height } = picture;
+  return <img ref={image} alt="Picture in this sheet" className="absolute z-[5] max-w-none" style={{ left, top, width, height }} />;
+}
+
 // Always black on white, like Excel, whatever the app's theme
 const Grid = memo(function Grid({ sheet, goTo, onSelect }) {
   const [count, setCount] = useState(PAGE);
@@ -59,7 +70,7 @@ const Grid = memo(function Grid({ sheet, goTo, onSelect }) {
           {sheet.rows.slice(0, shown).map((row, i) => (
             <tr key={row.number} data-at={i} style={{ height: row.height }}>
               <th className={`sticky left-0 z-10 text-xs ${HEAD} ${row.number === goTo?.row ? 'found' : ''}`}>{row.number}</th>
-              {row.cells.map((cell) => (
+              {row.cells.map((cell, place) => (
                 <td
                   key={cell.column}
                   rowSpan={cell.rowSpan}
@@ -71,13 +82,14 @@ const Grid = memo(function Grid({ sheet, goTo, onSelect }) {
                     verticalAlign: 'bottom',
                     ...cell.style,
                     whiteSpace: cell.wrap ? 'pre-wrap' : 'pre',
-                    overflow: cell.spills ? 'visible' : 'hidden',
+                    overflow: cell.spills || (place === 0 && row.pictures) ? 'visible' : 'hidden',
                   }}
-                  className={`px-1 break-words cursor-cell ${row.number === goTo?.row ? 'found' : ''} ${
+                  className={`px-1 break-words cursor-cell ${place === 0 && row.pictures ? 'relative' : ''} ${row.number === goTo?.row ? 'found' : ''} ${
                     selected === cell.address ? 'outline-2 -outline-offset-2 outline-[#107c41]' : ''
                   }`}
                 >
                   {cell.text}
+                  {place === 0 && row.pictures?.map((p, n) => <SheetPicture key={n} picture={p} />)}
                 </td>
               ))}
             </tr>

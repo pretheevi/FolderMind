@@ -96,14 +96,24 @@ their page. A search result opens the PDF at that page.
 - The text of the PDF can be searched first, while the pictures are still being read. If the
   server restarts in between, the pictures are missing until the PDF is uploaded again.
 
+**In a Word or Excel file,** a picture is connected to the nearest heading above it, or to
+the sheet and row under its top left corner. A search result opens the file there.
+
+- Its words are indexed together with that heading, or with the row's number and test case ID.
+- Each picture is saved once, where it is used first. Parts cropped away in Office are not kept.
+- Left out: pictures under 32 pixels, those in Word headers and footers, linked pictures
+  (nothing is downloaded), drawings in the EMF or WMF format, Excel charts, and pictures
+  placed *in* an Excel cell instead of over the cells.
+- As with a PDF, the text can be searched first, and one file can have up to 300 pictures.
+
 ### What is stored
 
 | Where | What |
 |---|---|
-| `server/storage/` | The original file, unchanged, and the pictures cut out of PDFs |
+| `server/storage/` | The original file, unchanged, and the pictures from inside documents |
 | `folders`, `files` | Folder tree, file name, path, size, indexing status |
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
-| `pictures` | One per picture or scanned page: its file, page, size, words and the embedding of its look |
+| `pictures` | One per picture or scanned page: its file, page, heading or row, size, words and the embedding of its look |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
 | `projects` | One per project folder: where it is, its state and its last update |
@@ -331,7 +341,7 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
 ```
 
 - `pictures` lists pictures that look like the question, each with `picture_id`, `file_id`,
-  `file_name`, `folder_path`, `location` (the page of a PDF), `width`, `height` and `similarity`. It is empty when none is close, and in
+  `file_name`, `folder_path`, `location` (page, heading, or sheet and row), `width`, `height` and `similarity`. It is empty when none is close, and in
   later rounds (with `exclude_chunk_ids`). Words in a picture are in `chunks`.
 - `picture_id` in a chunk is set when its text was read from a picture or a scanned page.
 - `location` holds `page`, `sheet` and `row`, or `heading`, and only what is
@@ -636,7 +646,7 @@ run and not changed after it. Result on 27 December 2026:
   proof that the text answers the question.
 - **Search quality is measured on a small set only:** 24 questions about made-up files.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
-- Pictures inside Word and Excel files are not read, and neither are scanned PDFs in project folders.
+- Pictures inside documents, and scanned PDFs, are not read in project folders.
 - Charts and drawings that are not stored as pictures, as in many PDFs, are not found.
 - Pictures are not described, so a question about their meaning can miss them.
 
@@ -646,16 +656,16 @@ Nothing in this section is built yet.
 
 ### Next: more kinds of media
 
-Pictures uploaded as single files and pictures in PDFs are done; see [Pictures](#pictures).
+Pictures uploaded as single files, and those in PDF, Word and Excel files, are done; see
+[Pictures](#pictures).
 The next steps, in order:
 
-1. **Pictures in Word files, then in Excel files**, connected to the nearest heading or row.
-2. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
+1. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
    right moment.
-3. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
+2. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
    The upload limit of 20 MB has to grow for this.
-4. **Pictures, audio and video in project folders**, with the same code.
-5. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+3. **Pictures, audio and video in project folders**, with the same code.
+4. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
    graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
    run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
    name on a receipt.

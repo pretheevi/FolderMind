@@ -8,7 +8,7 @@ from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
 from document import picture
 from search.reranker import import_libraries
-from search.pictures import words_by_page
+from search.pictures import words_by_place
 from search.retrieval import retrieve
 from search.row_count import count_rows
 from search.row_query import query_rows
@@ -91,7 +91,9 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
         exclude, refinement, include_neighbours,
     )
     pictures = "\n".join(
-        f"{p['folder_path'].rstrip('/')}/{p['display_name']}{f", page {p['page_number']}" if p['page_number'] else ''} (likeness {p['similarity']:.3f})"
+        ", ".join([f"{p['folder_path'].rstrip('/')}/{p['display_name']}",
+                   *(f"{name} {redact(str(value))}" for name, value in p["location"].items())])
+        + f" (likeness {p['similarity']:.3f})"
         for p in found["pictures"])
     pictures = f"Pictures that may look like this:\n{pictures}" if pictures else ""
     if not found["chunks"]:
@@ -158,8 +160,9 @@ def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str]
     return json.dumps(result, ensure_ascii=False)
 
 
-def stored_file(file_name: str, folder_path: str) -> tuple[str, dict[int, str]]:
-    """Where one file is stored, and the words read from the pictures of a PDF. A name used twice is an error, never a guess."""
+def stored_file(file_name: str, folder_path: str) -> tuple[str, dict]:
+    """Where one file is stored, and the words read from its pictures. A name used
+    twice is an error, never a guess."""
     folder_id = folder_id_for(folder_path)
     scope = file_scope(folder_id)
     with db_session() as cur:
@@ -171,7 +174,7 @@ def stored_file(file_name: str, folder_path: str) -> tuple[str, dict[int, str]]:
             raise ValueError(f"No file named {file_name!r}.")
         if len(files) > 1:
             raise ValueError(f"{len(files)} files are named {file_name!r}. Give its folder_path.")
-        return files[0]["disk_path"], words_by_page(cur, files[0]["id"])
+        return files[0]["disk_path"], words_by_place(cur, files[0]["id"])
 
 
 @mcp.tool()

@@ -62,7 +62,7 @@ STATEMENTS = [
         created_at  timestamptz DEFAULT now()
     )
     """,
-    # Pictures: an uploaded one, those inside a PDF, and scanned pages. The embedding
+    # Pictures: an uploaded one, those inside a document, and scanned pages. The embedding
     # is its look, which a scanned page does not need. disk_path is only for a picture
     # cut out of a document. The words in it are also ordinary chunks.
     """
@@ -78,6 +78,11 @@ STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_pictures_file ON pictures (file_id)",
+    # where it stands in a Word file, as `read_document` numbers its sections, or in Excel
+    "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS section_number int",
+    "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS heading text",
+    "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS sheet_name text",
+    "ALTER TABLE pictures ADD COLUMN IF NOT EXISTS row_number int",
     # the picture whose words a chunk holds
     """ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS picture_id uuid
        REFERENCES pictures(id) ON DELETE SET NULL""",

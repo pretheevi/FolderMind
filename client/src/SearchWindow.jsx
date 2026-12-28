@@ -121,7 +121,7 @@ function Pictures({ pictures, onOpen }) {
             >
               <img src={pictureUrl(p)} alt="" loading="lazy" className="block w-full h-20 object-contain bg-[var(--surface-2)] border border-[var(--border)]" />
               <span className="block mt-1 text-[11px] truncate">{p.file_name}</span>
-              {p.location.page && <span className="block text-[11px] text-[var(--text-2)]">{place(p.location)}</span>}
+              {place(p.location) && <span className="block text-[11px] text-[var(--text-2)] line-clamp-2 break-words">{place(p.location)}</span>}
             </button>
           </li>
         ))}

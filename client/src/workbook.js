@@ -84,7 +84,42 @@ export function columnLetters(number) {
 
 const columnNumber = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 
-function readSheet(sheet, theme) {
+const EMU = 9525; // Excel measures the place of a picture in these, per pixel
+const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp' };
+
+// Pictures lie on top of the cells. Each has the cell under its top left corner, and
+// either its size or the cell under its bottom right corner.
+function readPictures(sheet, workbook) {
+  return sheet.getImages().flatMap(({ imageId, range }) => {
+    const file = workbook.getImage(Number(imageId));
+    const type = TYPES[file?.extension?.toLowerCase()];
+    if (!type || !file.buffer || !range?.tl) return [];
+    const corner = (at) => at && {
+      row: at.nativeRow + 1, column: at.nativeCol + 1, down: at.nativeRowOff / EMU, right: at.nativeColOff / EMU,
+    };
+    return [{ data: file.buffer, type, from: corner(range.tl), to: corner(range.br), size: range.ext }];
+  });
+}
+
+// Each picture is drawn from the first cell of its row, moved to its own place
+function placePictures(pictures, rows, columns) {
+  const left = (column) => columns.reduce((sum, c) => sum + (c.number < column ? c.width : 0), 0);
+  const top = (row) => rows.reduce((sum, r) => sum + (r.number < row ? r.height : 0), 0);
+  for (const { data, type, from, to, size } of pictures) {
+    const holder = rows.findLast((r) => r.number <= from.row && r.cells.length) ?? rows.find((r) => r.cells.length);
+    if (!holder) continue;
+    const x = left(from.column) + from.right;
+    const y = top(from.row) + from.down;
+    const width = size?.width ?? (to ? left(to.column) + to.right - x : 0);
+    const height = size?.height ?? (to ? top(to.row) + to.down - y : 0);
+    if (width < 1 || height < 1) continue; // its rows or columns are hidden
+    (holder.pictures ??= []).push({
+      data, type, width, height, left: x - left(holder.cells[0].column), top: y - top(holder.number),
+    });
+  }
+}
+
+function readSheet(sheet, theme, workbook) {
   const merges = (sheet.model.merges ?? []).map((range) => {
     const [, left, top, right, bottom] = /([A-Z]+)(\d+):([A-Z]+)(\d+)/.exec(range);
     return { top: +top, left: columnNumber(left), bottom: +bottom, right: columnNumber(right) };
@@ -103,6 +138,12 @@ function readSheet(sheet, theme) {
   for (const merge of merges) {
     if (merge.top <= lastRow) lastRow = Math.max(lastRow, merge.bottom);
     if (merge.left <= lastColumn) lastColumn = Math.max(lastColumn, merge.right);
+  }
+
+  const pictures = readPictures(sheet, workbook);
+  for (const { from, to } of pictures) {
+    lastRow = Math.max(lastRow, (to ?? from).row);
+    lastColumn = Math.max(lastColumn, (to ?? from).column);
   }
 
   const columns = [];
@@ -154,6 +195,7 @@ function readSheet(sheet, theme) {
     return { number: r, height: Math.round((row.height ?? 15) * 1.333), cells };
   });
 
+  placePictures(pictures, rows, columns);
   return { name: sheet.name, hidden: sheet.state !== 'visible', columns, rows };
 }
 
@@ -165,6 +207,6 @@ export async function readWorkbook(buffer) {
   // sheets are converted only when their tab is first shown
   return workbook.worksheets.map((sheet) => {
     let data;
-    return { name: sheet.name, hidden: sheet.state !== 'visible', read: () => (data ??= readSheet(sheet, theme)) };
+    return { name: sheet.name, hidden: sheet.state !== 'visible', read: () => (data ??= readSheet(sheet, theme, workbook)) };
   });
 }

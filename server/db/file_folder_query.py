@@ -160,8 +160,10 @@ class FileFolderHandler:
             both = {**ids, "picture": picture["id"], "copy": new_id, "disk_path": disk_path}
             self.db.execute(
                 """
-                INSERT INTO pictures (id, file_id, page_number, disk_path, embedding, width, height, words)
-                SELECT %(copy)s, %(new)s, page_number, %(disk_path)s, embedding, width, height, words
+                INSERT INTO pictures (id, file_id, page_number, section_number, heading, sheet_name, row_number,
+                                      disk_path, embedding, width, height, words)
+                SELECT %(copy)s, %(new)s, page_number, section_number, heading, sheet_name, row_number,
+                       %(disk_path)s, embedding, width, height, words
                 FROM pictures WHERE id = %(picture)s;
                 """, both)
             self.db.execute(

@@ -76,6 +76,10 @@ def rows(body: RowsRequest):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
+def as_location(place: dict) -> dict:
+    return {name: redact(value) if isinstance(value, str) else value for name, value in place.items()}
+
+
 def as_source(chunk: dict) -> dict:
     """One chunk as evidence: its text, where it came from and why it matched."""
     is_match = "neighbour_of" not in chunk
@@ -88,10 +92,7 @@ def as_source(chunk: dict) -> dict:
         "folder_path": chunk["folder_path"],
         # the real file, for an assistant that can edit it; only in projects
         "disk_path": chunk["disk_path"] if chunk["project_id"] else None,
-        "location": {
-            name: redact(value) if isinstance(value, str) else value
-            for name, value in chunk["location"].items()
-        },
+        "location": as_location(chunk["location"]),
         "picture_id": chunk["picture_id"],  # when the text was read from a picture or a scan
         "is_match": is_match,
         "neighbour_of": chunk.get("neighbour_of"),
@@ -122,9 +123,11 @@ def search(body: SearchRequest):
         "chunks": [as_source(chunk) for chunk in found["chunks"]],
         # they look like the question; the words in a picture are among the chunks
         "pictures": [
-            {name: picture[key] for name, key in (
-                ("picture_id", "id"), ("file_id", "file_id"), ("file_name", "display_name"), ("folder_path", "folder_path"), ("location", "location"),
-                ("width", "width"), ("height", "height"), ("similarity", "similarity"))}
+            {**{name: picture[key] for name, key in (
+                ("picture_id", "id"), ("file_id", "file_id"), ("file_name", "display_name"),
+                ("folder_path", "folder_path"), ("width", "width"), ("height", "height"),
+                ("similarity", "similarity"))},
+             "location": as_location(picture["location"])}
             for picture in found["pictures"]
         ],
         "returned_chunk_ids": found["returned_ids"],

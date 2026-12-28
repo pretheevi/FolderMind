@@ -20,9 +20,11 @@ from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
 from document.picture import PictureSearchUnavailable, is_picture
+from document.office_pictures import has_pictures
 from document.pdf_pictures import shows_something
 from search.pictures import (
-    check_ready, index_pdf_in_background, index_picture_in_background, words_by_page)
+    check_ready, index_office_in_background, index_pdf_in_background, index_picture_in_background,
+    words_by_place)
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -95,14 +97,12 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
                 check_ready()
             DocumentValidator(temporary_disk_path).validate()
             sheets = pages = None
-            scanned = False
+            only_pictures = False  # such as a scan, or a screenshot pasted into Word
             if picture:
                 sections = []  # its words are read in the background
             elif file_extension.lower() == ".pdf":
                 sections, pages = DocLoader(temporary_disk_path).load_pages()
-                scanned = not sections and shows_something(temporary_disk_path)
-                if scanned:
-                    check_ready()
+                only_pictures = not sections and shows_something(temporary_disk_path)
             elif file_extension.lower() == ".xlsx":
                 sheets = format_workbook(temporary_disk_path)
                 sections = [
@@ -111,11 +111,15 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
                 ]
             else:
                 sections = DocLoader(temporary_disk_path).load_sections()
+            if file_extension.lower() in (".docx", ".xlsx") and not sections:
+                only_pictures = has_pictures(temporary_disk_path)
+            if only_pictures:
+                check_ready()
         except PictureSearchUnavailable as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        if not sections and not picture and not scanned:
+        if not sections and not picture and not only_pictures:
             raise HTTPException(
                 status_code=400,
                 detail="No text could be extracted from the uploaded file.",
@@ -143,12 +147,15 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             background_tasks.add_task(
                 index_pdf_in_background, file_id, filename, permanent_disk_path, sections, pages)
             return row
+        if file_extension.lower() in (".docx", ".xlsx"):
+            background_tasks.add_task(
+                index_office_in_background, file_id, filename, permanent_disk_path, sections, sheets)
+            return row
         background_tasks.add_task(
             index_file_in_background,
             file_id,
             filename,
             sections,
-            sheets,
         )
         return row
     finally:
@@ -188,7 +195,7 @@ def read_stored(file_id: UUID, db: DB, read) -> dict:
 # What a document contains, so an assistant can choose the part to read
 @router.get("/{file_id}/outline")
 def get_outline(file_id: UUID, db: DB = Depends(get_db)):
-    return read_stored(file_id, db, lambda path: outline(path, words_by_page(db, file_id)))
+    return read_stored(file_id, db, lambda path: outline(path, words_by_place(db, file_id)))
 
 
 # A whole document as text, or one part of it. Secrets are masked, as in search.
@@ -204,7 +211,7 @@ def get_text(
     db: DB = Depends(get_db),
 ):
     return read_stored(file_id, db, lambda path: read_text(
-        path, sheet, heading, start, end, offset, max_chars, words_by_page(db, file_id)))
+        path, sheet, heading, start, end, offset, max_chars, words_by_place(db, file_id)))
 
 
 # The stored file itself, for the preview. Unlike search, nothing is masked.
@@ -216,7 +223,7 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
     return FileResponse(file["disk_path"], filename=file["display_name"])
 
 
-# A picture of a search result: the uploaded picture, or one cut out of a PDF
+# A picture of a search result: the uploaded picture, or one from inside a document
 @router.get("/{file_id}/pictures/{picture_id}")
 def picture_content(file_id: UUID, picture_id: UUID, db: DB = Depends(get_db)):
     file = require_row(FileFolderHandler(db).get_file(file_id), "File")

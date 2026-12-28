@@ -240,6 +240,10 @@ class DocLoader:
                 for element in (list(root) or [root])]
 
     def _load_docx(self) -> list[str]:
+        return self.word_sections()[0]
+
+    def word_sections(self) -> tuple[list[str], list[list[ET.Element]]]:
+        """The text under each heading, and the parts of the document it came from."""
         try:
             with zipfile.ZipFile(self.file_path) as archive:
                 document = ET.fromstring(archive.read("word/document.xml"))
@@ -255,6 +259,7 @@ class DocLoader:
             raise ValueError("DOCX file has no document body.")
 
         sections, blocks = [], []
+        elements = [[]]
         for element in body:
             if element.tag == f"{WORD_NS}p":
                 paragraph = self._word_text(element).strip()
@@ -263,6 +268,7 @@ class DocLoader:
                 level = re.match(r"Heading(\d)", name)
                 if paragraph and (level or name == "Title"):
                     sections.append("\n\n".join(blocks))
+                    elements.append([])
                     depth = min(max(int(level.group(1)), 1), 6) if level else 1
                     blocks = [f"{'#' * depth} {' '.join(paragraph.split())}"]
                 elif paragraph:
@@ -277,9 +283,10 @@ class DocLoader:
                     table_rows.append(" | ".join(cells))
                 if table_rows:
                     blocks.append("Table:\n" + "\n".join(table_rows))
+            elements[-1].append(element)
 
         sections.append("\n\n".join(blocks))
-        return sections
+        return sections, elements
 
     @staticmethod
     def _word_text(element: ET.Element) -> str:
@@ -310,45 +317,11 @@ class DocLoader:
         """Shared strings and every sheet as (name, hidden, worksheet XML)."""
         try:
             with zipfile.ZipFile(self.file_path) as archive:
-                names = set(archive.namelist())
-                workbook = ET.fromstring(archive.read("xl/workbook.xml"))
-                relationships = ET.fromstring(
-                    archive.read("xl/_rels/workbook.xml.rels")
-                )
-                shared_strings = self._xlsx_shared_strings(archive, names)
-                relationship_targets = {
-                    relationship.get("Id"): relationship.get("Target")
-                    for relationship in relationships.findall(
-                        f"{PACKAGE_REL_NS}Relationship"
-                    )
-                }
-
-                sheets = []
-                for sheet in workbook.findall(f".//{SHEET_NS}sheet"):
-                    sheet_name = sheet.get("name", "Unnamed sheet")
-                    relationship_id = sheet.get(f"{DOCUMENT_REL_NS}id")
-                    target = relationship_targets.get(relationship_id)
-                    if not target:
-                        raise ValueError(
-                            f"XLSX sheet {sheet_name!r} has no worksheet relationship."
-                        )
-
-                    if target.startswith("/"):
-                        worksheet_path = posixpath.normpath(target.lstrip("/"))
-                    else:
-                        worksheet_path = posixpath.normpath(
-                            posixpath.join("xl", target)
-                        )
-                    if worksheet_path not in names:
-                        raise ValueError(
-                            f"XLSX worksheet part is missing: {worksheet_path}"
-                        )
-
-                    worksheet = ET.fromstring(archive.read(worksheet_path))
-                    hidden = sheet.get("state", "visible") != "visible"
-                    sheets.append((sheet_name, hidden, worksheet))
-
-                return shared_strings, sheets
+                shared_strings = self._xlsx_shared_strings(archive, set(archive.namelist()))
+                return shared_strings, [
+                    (name, hidden, ET.fromstring(archive.read(path)))
+                    for name, hidden, path in self.worksheet_parts(archive)
+                ]
         except zipfile.BadZipFile as error:
             raise ValueError("Invalid XLSX file: not a valid Office document.") from error
         except KeyError as error:
@@ -357,6 +330,29 @@ class DocLoader:
             ) from error
         except ET.ParseError as error:
             raise ValueError("XLSX workbook contains malformed XML.") from error
+
+    @staticmethod
+    def worksheet_parts(archive: zipfile.ZipFile) -> list[tuple[str, bool, str]]:
+        """Every sheet as (name, hidden, path inside the file)."""
+        names = set(archive.namelist())
+        workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+        relationships = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+        targets = {
+            relationship.get("Id"): relationship.get("Target")
+            for relationship in relationships.findall(f"{PACKAGE_REL_NS}Relationship")
+        }
+
+        sheets = []
+        for sheet in workbook.findall(f".//{SHEET_NS}sheet"):
+            name = sheet.get("name", "Unnamed sheet")
+            target = targets.get(sheet.get(f"{DOCUMENT_REL_NS}id"))
+            if not target:
+                raise ValueError(f"XLSX sheet {name!r} has no worksheet relationship.")
+            path = posixpath.normpath(posixpath.join("/xl", target)).lstrip("/")
+            if path not in names:
+                raise ValueError(f"XLSX worksheet part is missing: {path}")
+            sheets.append((name, sheet.get("state", "visible") != "visible", path))
+        return sheets
 
     @staticmethod
     def _xlsx_shared_strings(

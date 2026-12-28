@@ -5,6 +5,7 @@ from pathlib import Path
 
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 FORMATS = ("PNG", "JPEG", "WEBP", "GIF")
+EMBEDDED_FORMATS = (*FORMATS, "BMP", "TIFF")  # inside Word and Excel files
 MAX_PIXELS = 50_000_000  # a small file can unpack to a huge picture
 LEAST_CERTAIN = 0.8  # shapes that are not text score lower
 SETUP = "Picture search is not set up. Run `python -m search.pictures` in server/."
@@ -18,15 +19,15 @@ def is_picture(path: str) -> bool:
     return Path(path).suffix.lower() in PICTURE_TYPES
 
 
-def open_picture(path: str):
-    """The picture as it is meant to be seen: turned upright, and the first one
+def open_picture(path, formats: tuple = FORMATS):
+    """The picture, from a path or an open file, as it is meant to be seen: turned upright, and the first one
     if it moves. Raises ValueError when it is not a usable picture."""
     try:
         from PIL import Image, ImageOps
     except ImportError as error:
         raise PictureSearchUnavailable(SETUP) from error
     try:
-        with Image.open(path, formats=FORMATS) as picture:
+        with Image.open(path, formats=formats) as picture:
             if picture.width * picture.height > MAX_PIXELS:
                 raise ValueError(f"This picture has more than {MAX_PIXELS // 1_000_000} million pixels.")
             upright = ImageOps.exif_transpose(picture).convert("RGBA")
