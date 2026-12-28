@@ -89,7 +89,7 @@ class BinApi(DatabaseTest):
         self.assertEqual(row_count.count_rows([])["unreadable"], ["kept.xlsx"])
         self.assertEqual(row_query.query_rows(None)["not_loaded"], ["kept.xlsx"])
         with self.assertRaisesRegex(ValueError, "No file named"):
-            mcp_server.stored_path("inside.xlsx", "")
+            mcp_server.stored_file("inside.xlsx", "")
         self.call("GET", f"/files/{inside}/text", 409)
 
     def test_items_in_the_bin_cannot_be_changed_or_added_to(self):

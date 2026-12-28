@@ -25,9 +25,10 @@ def _title(text: str) -> str:
     return (match.group(2) if match else line).strip()
 
 
-def _parts(path: str, sheet: str) -> tuple[str, str | None, list[tuple[int, str]]]:
+def _parts(path: str, sheet: str, words: dict[int, str]) -> tuple[str, str | None, list[tuple[int, str]]]:
     """What the document is divided into: the unit's name, the sheet being read,
-    and every part as (number, text)."""
+    and every part as (number, text). `words` were read from the pictures and scanned
+    pages of a PDF, by page."""
     extension = Path(path).suffix.lower()
     if extension != ".xlsx" and sheet:
         raise ValueError("Only Excel files have sheets.")
@@ -50,7 +51,11 @@ def _parts(path: str, sheet: str) -> tuple[str, str | None, list[tuple[int, str]
     loader = DocLoader(path)
     if extension == ".pdf":
         texts, numbers = loader.load_pages()
-        return "page", None, [(n, redact(text)) for n, text in zip(numbers, texts)]
+        by_page = dict(zip(numbers, texts))
+        return "page", None, [
+            (n, redact("\n\n".join(filter(None, (by_page.get(n), words.get(n))))))
+            for n in sorted({*by_page, *words})
+        ]
     unit = "row" if extension == ".csv" else "section"
     return unit, None, [
         (number, redact(text)) for number, text in enumerate(loader.load_sections(), start=1)
@@ -79,11 +84,12 @@ def _under_heading(parts: list[tuple[int, str]], heading: str) -> list[tuple[int
 
 
 def read_text(path: str, sheet: str = "", heading: str = "", start: int | None = None,
-              end: int | None = None, offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
+              end: int | None = None, offset: int = 0, max_chars: int = DEFAULT_CHARS,
+              words: dict[int, str] | None = None) -> dict:
     """The text of a document, at most `max_chars` at a time. `start` and `end` are
     row numbers in Excel and CSV files, page numbers in PDFs and section numbers in
     the rest. Raises ValueError when the part asked for does not exist."""
-    unit, sheet_name, parts = _parts(path, sheet)
+    unit, sheet_name, parts = _parts(path, sheet, words or {})
     total = len(parts)
     if not parts and is_picture(path):
         raise ValueError("There is no readable text in this picture.")
@@ -123,7 +129,7 @@ def read_text(path: str, sheet: str = "", heading: str = "", start: int | None =
     }
 
 
-def outline(path: str) -> dict:
+def outline(path: str, words: dict[int, str] | None = None) -> dict:
     """What a document contains, to choose a part to read: its sheets, or its
     sections or pages with their size."""
     if path.lower().endswith(".xlsx"):
@@ -133,7 +139,7 @@ def outline(path: str) -> dict:
              "last_row": sheet["rows"][-1][0] if sheet["rows"] else None}
             for sheet in format_workbook(path)
         ]}
-    unit, _, parts = _parts(path, "")
+    unit, _, parts = _parts(path, "", words or {})
     return {"unit": unit, "parts": [
         {"number": number, "title": _title(text)[:TITLE_CHARS], "chars": len(text)}
         for number, text in parts

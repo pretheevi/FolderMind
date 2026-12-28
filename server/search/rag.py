@@ -101,17 +101,19 @@ def save_without_chunks(file_id: UUID, status: str, stamp: dict) -> None:
 
 def index_file(file_id: UUID, filename: str, sections: list[str],
                sheets: list[dict] | None = None, pages: list[int] | None = None,
-               stamp: dict | None = None) -> tuple[int, int]:
+               stamp: dict | None = None, pictures: list[UUID | None] | None = None,
+               status: str = "ready") -> tuple[int, int]:
     """Save the chunks of a file, in place of any it had. Only text that none of
     those had is embedded. Returns the number of chunks, and how many were embedded.
 
     `pages` holds the page number of each section of a PDF. `stamp` tells what a
-    project file was when it was read."""
+    project file was when it was read. `pictures` holds the picture that each section
+    was read from, if any. `status` is what the file is afterwards."""
     started = time.perf_counter()
-    # spreadsheets and PDFs are chunked section by section, so each chunk knows
-    # its row or page
+    # spreadsheets, PDFs and pictures are chunked section by section, so each chunk
+    # knows its row, page or picture
     chunks, sources = [], []  # sources: the section each chunk came from
-    if sheets is None and pages is None:
+    if sheets is None and pages is None and pictures is None:
         chunks = document_chunker.chunk_document(sections, filename)
         sources = [None] * len(chunks)
     else:
@@ -162,15 +164,16 @@ def index_file(file_id: UUID, filename: str, sections: list[str],
             cur.execute(
                 """
                 INSERT INTO document_chunks
-                    (file_id, chunk_index, chunk_text, embedding, row_id, page_number)
-                VALUES (%s, %s, %s, %s, %s, %s);
+                    (file_id, chunk_index, chunk_text, embedding, row_id, page_number, picture_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s);
                 """,
                 (file_id, idx, text_chunk, vectors[text_chunk],
                  row_ids[source] if sheets is not None else None,
-                 pages[source] if pages is not None else None),
+                 pages[source] if pages is not None else None,
+                 pictures[source] if pictures is not None else None),
             )
         # same transaction, so "ready" always means the chunks are saved
-        cur.execute(STAMP_SQL, {**(stamp or NO_STAMP), "status": "ready", "id": file_id})
+        cur.execute(STAMP_SQL, {**(stamp or NO_STAMP), "status": status, "id": file_id})
     logger.info(
         "%s: saved %d chunks to database | save %.2fs | total %.1fs",
         filename,

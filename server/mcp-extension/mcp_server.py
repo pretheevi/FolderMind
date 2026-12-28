@@ -8,6 +8,7 @@ from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
 from document import picture
 from search.reranker import import_libraries
+from search.pictures import words_by_page
 from search.retrieval import retrieve
 from search.row_count import count_rows
 from search.row_query import query_rows
@@ -90,7 +91,7 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
         exclude, refinement, include_neighbours,
     )
     pictures = "\n".join(
-        f"{p['folder_path'].rstrip('/')}/{p['display_name']} (likeness {p['similarity']:.3f})"
+        f"{p['folder_path'].rstrip('/')}/{p['display_name']}{f", page {p['page_number']}" if p['page_number'] else ''} (likeness {p['similarity']:.3f})"
         for p in found["pictures"])
     pictures = f"Pictures that may look like this:\n{pictures}" if pictures else ""
     if not found["chunks"]:
@@ -157,20 +158,20 @@ def query_sheet_rows(file_name: str = "", sheet: str = "", where: dict[str, str]
     return json.dumps(result, ensure_ascii=False)
 
 
-def stored_path(file_name: str, folder_path: str) -> str:
-    """Where one file is stored. A name used twice is an error, never a guess."""
+def stored_file(file_name: str, folder_path: str) -> tuple[str, dict[int, str]]:
+    """Where one file is stored, and the words read from the pictures of a PDF. A name used twice is an error, never a guess."""
     folder_id = folder_id_for(folder_path)
     scope = file_scope(folder_id)
     with db_session() as cur:
         files = cur.execute(
-            f"SELECT f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",
+            f"SELECT f.id, f.disk_path FROM files f WHERE f.display_name = %(name)s {scope};",
             {"name": file_name, "folder": folder_id},
         ).fetchall()
-    if not files:
-        raise ValueError(f"No file named {file_name!r}.")
-    if len(files) > 1:
-        raise ValueError(f"{len(files)} files are named {file_name!r}. Give its folder_path.")
-    return files[0]["disk_path"]
+        if not files:
+            raise ValueError(f"No file named {file_name!r}.")
+        if len(files) > 1:
+            raise ValueError(f"{len(files)} files are named {file_name!r}. Give its folder_path.")
+        return files[0]["disk_path"], words_by_page(cur, files[0]["id"])
 
 
 @mcp.tool()
@@ -178,7 +179,7 @@ def document_outline(file_name: str, folder_path: str = "") -> str:
     """List what one document contains: the sheets of an Excel file, or the headings,
     pages or requests of another file, with their numbers and sizes. Use it to choose
     what to read with read_document. file_name is the exact file name."""
-    return json.dumps(outline(stored_path(file_name, folder_path)), ensure_ascii=False)
+    return json.dumps(outline(*stored_file(file_name, folder_path)), ensure_ascii=False)
 
 
 @mcp.tool()
@@ -195,8 +196,9 @@ def read_document(file_name: str, folder_path: str = "", sheet: str = "", headin
     At most max_chars characters are returned (default 20,000, at most 100,000). If
     next_offset is not null there is more: call again with it as offset. Do not claim
     to have read a whole document until next_offset is null."""
-    found = read_text(stored_path(file_name, folder_path), sheet, heading, start, end,
-                      max(0, offset), min(max(1, max_chars), MAX_CHARS))
+    path, words = stored_file(file_name, folder_path)
+    found = read_text(path, sheet, heading, start, end, max(0, offset),
+                      min(max(1, max_chars), MAX_CHARS), words)
     text = found.pop("text")
     return f"{json.dumps(found, ensure_ascii=False)}\n\n{text}"
 

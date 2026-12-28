@@ -20,7 +20,9 @@ from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
 from document.picture import PictureSearchUnavailable, is_picture
-from search.pictures import check_ready, index_picture_in_background
+from document.pdf_pictures import shows_something
+from search.pictures import (
+    check_ready, index_pdf_in_background, index_picture_in_background, words_by_page)
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -93,10 +95,14 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
                 check_ready()
             DocumentValidator(temporary_disk_path).validate()
             sheets = pages = None
+            scanned = False
             if picture:
                 sections = []  # its words are read in the background
             elif file_extension.lower() == ".pdf":
                 sections, pages = DocLoader(temporary_disk_path).load_pages()
+                scanned = not sections and shows_something(temporary_disk_path)
+                if scanned:
+                    check_ready()
             elif file_extension.lower() == ".xlsx":
                 sheets = format_workbook(temporary_disk_path)
                 sections = [
@@ -109,7 +115,7 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             raise HTTPException(status_code=503, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        if not sections and not picture:
+        if not sections and not picture and not scanned:
             raise HTTPException(
                 status_code=400,
                 detail="No text could be extracted from the uploaded file.",
@@ -133,13 +139,16 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
             background_tasks.add_task(
                 index_picture_in_background, file_id, filename, permanent_disk_path)
             return row
+        if pages is not None:
+            background_tasks.add_task(
+                index_pdf_in_background, file_id, filename, permanent_disk_path, sections, pages)
+            return row
         background_tasks.add_task(
             index_file_in_background,
             file_id,
             filename,
             sections,
             sheets,
-            pages,
         )
         return row
     finally:
@@ -179,7 +188,7 @@ def read_stored(file_id: UUID, db: DB, read) -> dict:
 # What a document contains, so an assistant can choose the part to read
 @router.get("/{file_id}/outline")
 def get_outline(file_id: UUID, db: DB = Depends(get_db)):
-    return read_stored(file_id, db, outline)
+    return read_stored(file_id, db, lambda path: outline(path, words_by_page(db, file_id)))
 
 
 # A whole document as text, or one part of it. Secrets are masked, as in search.
@@ -195,7 +204,7 @@ def get_text(
     db: DB = Depends(get_db),
 ):
     return read_stored(file_id, db, lambda path: read_text(
-        path, sheet, heading, start, end, offset, max_chars))
+        path, sheet, heading, start, end, offset, max_chars, words_by_page(db, file_id)))
 
 
 # The stored file itself, for the preview. Unlike search, nothing is masked.
@@ -205,6 +214,19 @@ def file_content(file_id: UUID, db: DB = Depends(get_db)):
     if not os.path.exists(file["disk_path"]):
         raise HTTPException(status_code=404, detail="The stored file is missing.")
     return FileResponse(file["disk_path"], filename=file["display_name"])
+
+
+# A picture of a search result: the uploaded picture, or one cut out of a PDF
+@router.get("/{file_id}/pictures/{picture_id}")
+def picture_content(file_id: UUID, picture_id: UUID, db: DB = Depends(get_db)):
+    file = require_row(FileFolderHandler(db).get_file(file_id), "File")
+    picture = require_row(db.execute(
+        "SELECT disk_path FROM pictures WHERE id = %s AND file_id = %s AND embedding IS NOT NULL;",
+        (picture_id, file_id)).fetchone(), "Picture")
+    path = picture["disk_path"] or file["disk_path"]
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="The stored picture is missing.")
+    return FileResponse(path)
 
 
 @router.patch("/{file_id}/rename")

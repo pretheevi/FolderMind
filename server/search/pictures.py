@@ -2,14 +2,19 @@
 
 The look is one embedding that can be compared with the embedding of a question,
 because the picture model was trained to match nomic-embed-text v1.5. The words
-become ordinary chunks. Both models run on the CPU. The server never downloads
+become ordinary chunks. Pictures inside a PDF and its scanned pages work the same,
+and know their page. Both models run on the CPU. The server never downloads
 them; run `python -m search.pictures` once to do that.
 """
 import logging
 import threading
 import time
-from uuid import UUID
+from pathlib import Path
+from uuid import UUID, uuid4
 
+from psycopg.errors import ForeignKeyViolation
+
+from document.pdf_pictures import look_at_pages
 from document.picture import SETUP, PictureSearchUnavailable, open_picture, word_reader
 from search import rag
 from search.reranker import THREADS
@@ -68,24 +73,30 @@ def check_ready() -> None:
     word_reader.load()
 
 
+def save(cur, file_id: UUID, picture, look: list[float] | None, words: str = "",
+         page: int | None = None, disk_path: str | None = None, picture_id: UUID | None = None) -> UUID:
+    return cur.execute(
+        """
+        INSERT INTO pictures (id, file_id, page_number, disk_path, embedding, width, height, words)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id;
+        """,
+        (picture_id or uuid4(), file_id, page, disk_path, look, picture.width, picture.height, words),
+    ).fetchone()["id"]
+
+
 def index_picture(file_id: UUID, filename: str, path: str) -> None:
     started = time.perf_counter()
     picture = open_picture(path)
     look = look_model.embed(picture)
     with rag.db_session() as cur:  # saved first, because reading the words takes longer
-        cur.execute(
-            """
-            INSERT INTO picture_looks (file_id, embedding, width, height) VALUES (%s, %s, %s, %s)
-            ON CONFLICT (file_id) DO UPDATE
-            SET embedding = EXCLUDED.embedding, width = EXCLUDED.width, height = EXCLUDED.height;
-            """,
-            (file_id, look, picture.width, picture.height),
-        )
+        picture_id = save(cur, file_id, picture, look)
     words = word_reader.read(picture)
     logger.info("%s: picture read in %.1fs, %d characters of text",
                 filename, time.perf_counter() - started, len(words))
     if words:
-        rag.index_file(file_id, filename, [words])
+        with rag.db_session() as cur:
+            cur.execute("UPDATE pictures SET words = %s WHERE id = %s;", (words, picture_id))
+        rag.index_file(file_id, filename, [words], pictures=[picture_id])
     else:
         rag.set_status(file_id, "ready")
 
@@ -96,6 +107,104 @@ def index_picture_in_background(file_id: UUID, filename: str, path: str) -> None
     except Exception:
         logger.exception("%s: indexing failed", filename)
         rag.set_status(file_id, "failed")
+
+
+FEW_LETTERS = 20  # a page with less text than this is read as a scan
+LITTLE_TEXT = 60  # a page-sized picture with less text than this is a photo, not a document
+MAX_PICTURES = 300  # in one PDF; scanned pages do not count
+
+
+def save_cut_out(file_id: UUID, picture, words: str, page: int) -> UUID:
+    """A picture from a document, on disk and in the database."""
+    picture_id = uuid4()
+    path = Path("storage", f"{picture_id}.webp")
+    look = look_model.embed(picture)
+    picture.save(path, quality=85)
+    try:
+        with rag.db_session() as cur:
+            return save(cur, file_id, picture, look, words, page, path.as_posix(), picture_id)
+    except Exception:  # such as when the PDF was deleted in the meantime
+        path.unlink(missing_ok=True)
+        raise
+
+
+def read_page(file_id: UUID, page, known: set[str]) -> list[tuple[str, UUID]]:
+    """Save the pictures of one PDF page. Returns the words in each, with its id.
+    `known` holds the pictures seen so far, so a logo on every page is saved once."""
+    if page.blank:
+        return []
+    found = []
+    words = ""
+    is_scan = page.text_length < FEW_LETTERS
+    if is_scan:
+        words = word_reader.read(page.picture)
+    if page.covered and page.text_length + len(words) < LITTLE_TEXT:
+        found.append((words, save_cut_out(file_id, page.picture, words, page.number)))
+    elif words:
+        with rag.db_session() as cur:
+            found.append((words, save(cur, file_id, page.picture, None, words, page.number)))
+    for box, name in page.boxes:
+        if name in known or len(known) >= MAX_PICTURES:
+            continue
+        known.add(name)
+        picture = page.picture.crop(box)
+        inside = "" if is_scan else word_reader.read(picture)  # a scan is already read whole
+        found.append((inside, save_cut_out(file_id, picture, inside, page.number)))
+    return found
+
+
+def index_pdf(file_id: UUID, filename: str, path: str, sections: list[str], pages: list[int]) -> None:
+    """The text first, so it can be found soon, then the pictures and scanned pages. A
+    problem with those never costs the text."""
+    if sections:
+        rag.index_file(file_id, filename, sections, pages=pages, status="indexing")
+    started = time.perf_counter()
+    known, found, problems = set(), [], 0
+    try:
+        check_ready()
+        for page in look_at_pages(path):
+            try:
+                found += [(words, page.number, picture) for words, picture in read_page(file_id, page, known)]
+            except ForeignKeyViolation:
+                logger.info("%s: deleted while its pictures were being read", filename)
+                return
+            except Exception:
+                problems += 1
+                logger.exception("%s: the pictures on page %d could not be read", filename, page.number)
+    except ValueError as error:
+        problems += 1
+        logger.warning("%s: pictures not read: %s", filename, error)
+    logger.info("%s: %d pictures and scanned pages in %.1fs, %d problems",
+                filename, len(found), time.perf_counter() - started, problems)
+
+    read = [entry for entry in found if entry[0]]
+    if read:
+        rag.index_file(
+            file_id, filename, sections + [words for words, _, _ in read],
+            pages=pages + [page for _, page, _ in read],
+            pictures=[None] * len(sections) + [picture for _, _, picture in read],
+        )
+    else:
+        rag.set_status(file_id, "ready" if sections or found else "failed")
+
+
+def index_pdf_in_background(file_id: UUID, filename: str, path: str, sections: list[str],
+                            pages: list[int]) -> None:
+    try:
+        index_pdf(file_id, filename, path, sections, pages)
+    except Exception:
+        logger.exception("%s: indexing failed", filename)
+        rag.set_status(file_id, "failed")
+
+
+def words_by_page(cur, file_id: UUID) -> dict[int, str]:
+    """What was read from the scanned pages and pictures of a PDF."""
+    pages = {}
+    for row in cur.execute(
+            "SELECT page_number, words FROM pictures WHERE file_id = %s AND page_number IS NOT NULL "
+            "AND words <> '' ORDER BY page_number, disk_path IS NOT NULL, id;", (file_id,)).fetchall():
+        pages.setdefault(row["page_number"], []).append(row["words"])
+    return {number: "\n\n".join(words) for number, words in pages.items()}
 
 
 if __name__ == "__main__":

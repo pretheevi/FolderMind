@@ -17,6 +17,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
 }
 
 export const fileUrl = (fileId) => `${API_URL}/files/${fileId}/content`;
+export const pictureUrl = (picture) => `${API_URL}/files/${picture.file_id}/pictures/${picture.picture_id}`;
 export const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}` : '/items');
 export const inProject = (path) => path.some((folder) => folder.project_id);
 export const isProject = (item) => !!item.project_id && item.project_id === item.id;

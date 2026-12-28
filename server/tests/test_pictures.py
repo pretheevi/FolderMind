@@ -75,7 +75,7 @@ class Pictures(DatabaseTest):
     def picture(self, name, similarity, folder=None):
         self.file(name, [], folder)
         file_id = self.cur.execute("SELECT id FROM files WHERE display_name = %s;", (name,)).fetchone()["id"]
-        self.cur.execute("INSERT INTO picture_looks VALUES (%s, %s, 40, 20);", (file_id, vector(similarity)))
+        self.cur.execute("INSERT INTO pictures (file_id, embedding, width, height) VALUES (%s, %s, 40, 20);", (file_id, vector(similarity)))
         return file_id
 
     def names(self, **options):

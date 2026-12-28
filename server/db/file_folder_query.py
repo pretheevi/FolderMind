@@ -1,4 +1,6 @@
-from uuid import UUID
+import shutil
+from pathlib import Path
+from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.rows import DictRow
@@ -122,20 +124,12 @@ class FileFolderHandler:
             """,
             ids,
         )
-        self.db.execute(
-            """
-            INSERT INTO picture_looks (file_id, embedding, width, height)
-            SELECT %(new)s, embedding, width, height
-            FROM picture_looks WHERE file_id = %(old)s;
-            """,
-            ids,
-        )
         # each copied chunk points at the copy of its row
         self.db.execute(
             """
             INSERT INTO document_chunks
-                (file_id, chunk_index, chunk_text, embedding, row_id, page_number)
-            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id, c.page_number
+                (file_id, chunk_index, chunk_text, embedding, row_id, page_number, picture_id)
+            SELECT %(new)s, c.chunk_index, c.chunk_text, c.embedding, nr.id, c.page_number, c.picture_id
             FROM document_chunks c
             LEFT JOIN sheet_rows r ON r.id = c.row_id
             LEFT JOIN sheets o ON o.id = r.sheet_id
@@ -145,6 +139,7 @@ class FileFolderHandler:
             """,
             ids,
         )
+        self._copy_pictures(ids)
         # a copy has chunks only if the original had finished indexing
         status = original.get("index_status")
         status = status if status in ("ready", "skipped") else "failed"
@@ -152,6 +147,26 @@ class FileFolderHandler:
             "UPDATE files SET index_status = %s WHERE id = %s RETURNING *;",
             (status, new_file_id),
         ).fetchone()
+
+    def _copy_pictures(self, ids: dict) -> None:
+        """A copy has its own pictures on disk, because deleting a file deletes them."""
+        for picture in self.db.execute(
+                "SELECT id, disk_path FROM pictures WHERE file_id = %(old)s;", ids).fetchall():
+            new_id, disk_path = uuid4(), None
+            if picture["disk_path"]:
+                disk_path = str(Path(picture["disk_path"]).with_stem(str(new_id)).as_posix())
+                if Path(picture["disk_path"]).exists():
+                    shutil.copy2(picture["disk_path"], disk_path)
+            both = {**ids, "picture": picture["id"], "copy": new_id, "disk_path": disk_path}
+            self.db.execute(
+                """
+                INSERT INTO pictures (id, file_id, page_number, disk_path, embedding, width, height, words)
+                SELECT %(copy)s, %(new)s, page_number, %(disk_path)s, embedding, width, height, words
+                FROM pictures WHERE id = %(picture)s;
+                """, both)
+            self.db.execute(
+                "UPDATE document_chunks SET picture_id = %(copy)s "
+                "WHERE file_id = %(new)s AND picture_id = %(picture)s;", both)
 
     def get_folder(self, folder_id: UUID) -> DictRow | None:
         return self.db.execute(

@@ -62,14 +62,35 @@ STATEMENTS = [
         created_at  timestamptz DEFAULT now()
     )
     """,
-    # how a picture looks; the words in it are ordinary chunks
+    # Pictures: an uploaded one, those inside a PDF, and scanned pages. The embedding
+    # is its look, which a scanned page does not need. disk_path is only for a picture
+    # cut out of a document. The words in it are also ordinary chunks.
     """
-    CREATE TABLE IF NOT EXISTS picture_looks (
-        file_id   uuid PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
-        embedding vector(768) NOT NULL,
-        width     int NOT NULL,
-        height    int NOT NULL
+    CREATE TABLE IF NOT EXISTS pictures (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        file_id      uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        page_number  int,
+        disk_path    text,
+        embedding    vector(768),
+        width        int NOT NULL,
+        height       int NOT NULL,
+        words        text NOT NULL DEFAULT ''
     )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_pictures_file ON pictures (file_id)",
+    # the picture whose words a chunk holds
+    """ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS picture_id uuid
+       REFERENCES pictures(id) ON DELETE SET NULL""",
+    # an older version kept one picture for each file, in another table
+    """
+    DO $$ BEGIN
+        IF to_regclass(quote_ident(current_schema()) || '.picture_looks') IS NOT NULL THEN
+            INSERT INTO pictures (file_id, embedding, width, height)
+            SELECT file_id, embedding, width, height FROM picture_looks;
+            UPDATE document_chunks c SET picture_id = p.id FROM pictures p WHERE p.file_id = c.file_id;
+            DROP TABLE picture_looks;
+        END IF;
+    END $$
     """,
     "ALTER TABLE files ADD COLUMN IF NOT EXISTS index_status TEXT",
     # Indexing runs inside the server, so a restart ends any unfinished job. Project

@@ -15,4 +15,5 @@ tokenizers==1.0.1
 
 # Pictures (with the packages above)
 pillow==13.0.0
+pypdfium2==5.16.1
 rapidocr==3.10.1

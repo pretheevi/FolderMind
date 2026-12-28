@@ -86,14 +86,24 @@ A picture can be found in two ways. Both run on your computer, and no AI writes 
   19 times, and look or words did so every time. Real photos will be harder.
 - Table columns can lose their order, and handwriting may be read wrongly.
 
+**In a PDF,** pictures and scanned pages work the same way and stay connected to the PDF and
+their page. A search result opens the PDF at that page.
+
+- A page with almost no text of its own is drawn and read as a scan, about 2 seconds a page.
+  A scan that already has a text layer is not read again.
+- Other pictures are cut out of the page as a reader sees them. Those under half an inch are
+  skipped, a logo on every page is saved once, and one PDF can have up to 300 pictures.
+- The text of the PDF can be searched first, while the pictures are still being read. If the
+  server restarts in between, the pictures are missing until the PDF is uploaded again.
+
 ### What is stored
 
 | Where | What |
 |---|---|
-| `server/storage/` | The original file, unchanged |
+| `server/storage/` | The original file, unchanged, and the pictures cut out of PDFs |
 | `folders`, `files` | Folder tree, file name, path, size, indexing status |
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
-| `picture_looks` | One per picture: the embedding of its look, and its size |
+| `pictures` | One per picture or scanned page: its file, page, size, words and the embedding of its look |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
 | `projects` | One per project folder: where it is, its state and its last update |
@@ -232,6 +242,7 @@ from a project has the real path in `disk_path`, so an assistant can edit that f
 | Method and path | Does |
 |---|---|
 | `GET /files/{id}/content` | The original file |
+| `GET /files/{id}/pictures/{picture_id}` | One picture of a search result |
 | `GET /files/{id}/sheets` | Saved sheets of an Excel file |
 | `GET /files/{id}/sheets/{position}/rows?offset=&limit=` | Cleaned rows, a page at a time |
 | `GET /files/{id}/sheet-report` | Detected headers, columns and warnings |
@@ -291,6 +302,7 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
       "file_name": "guide.md",
       "folder_path": "/Work/Docs",
       "location": { "heading": "Login" },
+      "picture_id": null,
       "is_match": true,
       "neighbour_of": null,
       "score": 0.94,
@@ -318,9 +330,10 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
 }
 ```
 
-- `pictures` lists pictures that look like the question, each with `file_id`, `file_name`,
-  `folder_path`, `width`, `height` and `similarity`. It is empty when none is close, and in
+- `pictures` lists pictures that look like the question, each with `picture_id`, `file_id`,
+  `file_name`, `folder_path`, `location` (the page of a PDF), `width`, `height` and `similarity`. It is empty when none is close, and in
   later rounds (with `exclude_chunk_ids`). Words in a picture are in `chunks`.
+- `picture_id` in a chunk is set when its text was read from a picture or a scanned page.
 - `location` holds `page`, `sheet` and `row`, or `heading`, and only what is
   known. It is empty for a plain text file.
 - `score` is empty when the hybrid order was used. A neighbour has no score; it
@@ -623,7 +636,8 @@ run and not changed after it. Result on 27 December 2026:
   proof that the text answers the question.
 - **Search quality is measured on a small set only:** 24 questions about made-up files.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
-- Pictures inside PDF, Word and Excel files, and scanned PDFs, are not read.
+- Pictures inside Word and Excel files are not read, and neither are scanned PDFs in project folders.
+- Charts and drawings that are not stored as pictures, as in many PDFs, are not found.
 - Pictures are not described, so a question about their meaning can miss them.
 
 ## Plans
@@ -632,14 +646,16 @@ Nothing in this section is built yet.
 
 ### Next: more kinds of media
 
-Pictures uploaded as single files are done; see [Pictures](#pictures). The next steps, in order:
+Pictures uploaded as single files and pictures in PDFs are done; see [Pictures](#pictures).
+The next steps, in order:
 
-1. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
+1. **Pictures in Word files, then in Excel files**, connected to the nearest heading or row.
+2. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
    right moment.
-2. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
+3. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
    The upload limit of 20 MB has to grow for this.
-3. **Pictures, audio and video in project folders**, with the same code.
-4. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+4. **Pictures, audio and video in project folders**, with the same code.
+5. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
    graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
    run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
    name on a receipt.

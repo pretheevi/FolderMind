@@ -92,6 +92,7 @@ def as_source(chunk: dict) -> dict:
             name: redact(value) if isinstance(value, str) else value
             for name, value in chunk["location"].items()
         },
+        "picture_id": chunk["picture_id"],  # when the text was read from a picture or a scan
         "is_match": is_match,
         "neighbour_of": chunk.get("neighbour_of"),
         "score": chunk.get("score"),
@@ -122,7 +123,7 @@ def search(body: SearchRequest):
         # they look like the question; the words in a picture are among the chunks
         "pictures": [
             {name: picture[key] for name, key in (
-                ("file_id", "file_id"), ("file_name", "display_name"), ("folder_path", "folder_path"),
+                ("picture_id", "id"), ("file_id", "file_id"), ("file_name", "display_name"), ("folder_path", "folder_path"), ("location", "location"),
                 ("width", "width"), ("height", "height"), ("similarity", "similarity"))}
             for picture in found["pictures"]
         ],

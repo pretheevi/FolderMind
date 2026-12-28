@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { api, fileUrl, itemsPath } from './api';
+import { api, itemsPath, pictureUrl } from './api';
 import { drag } from './drag';
 import Icon from './Icon';
 import { useSaved } from './saved';
@@ -112,15 +112,16 @@ function Pictures({ pictures, onOpen }) {
       <h3 className="m-0 mb-1.5 text-xs font-bold">Pictures that look like this</h3>
       <ul className="m-0 p-0 list-none grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
         {pictures.map((p) => (
-          <li key={p.file_id} className="min-w-0">
+          <li key={p.picture_id} className="min-w-0">
             <button
               type="button"
               title={`Open ${p.folder_path}/${p.file_name}`.replace('//', '/')}
-              onClick={() => onOpen({ ...p, location: {}, text: '' })}
+              onClick={() => onOpen({ ...p, text: '' })}
               className="w-full text-left cursor-pointer hover:underline"
             >
-              <img src={fileUrl(p.file_id)} alt="" loading="lazy" className="block w-full h-20 object-contain bg-[var(--surface-2)] border border-[var(--border)]" />
+              <img src={pictureUrl(p)} alt="" loading="lazy" className="block w-full h-20 object-contain bg-[var(--surface-2)] border border-[var(--border)]" />
               <span className="block mt-1 text-[11px] truncate">{p.file_name}</span>
+              {p.location.page && <span className="block text-[11px] text-[var(--text-2)]">{place(p.location)}</span>}
             </button>
           </li>
         ))}

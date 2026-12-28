@@ -142,7 +142,10 @@ class Bin:
                 UNION
                 SELECT f.id FROM folders f JOIN inside i ON f.parent_id = i.id
             )
-            SELECT id, display_name, disk_path FROM files
+            SELECT id, display_name, disk_path,
+                   ARRAY(SELECT p.disk_path FROM pictures p
+                         WHERE p.file_id = files.id AND p.disk_path IS NOT NULL) AS pictures
+            FROM files
             WHERE (id = %(id)s OR folder_id IN (SELECT id FROM inside))
               AND project_id IS NULL;  -- a project's files are the user's own
             """,
@@ -151,7 +154,8 @@ class Bin:
         kept = []
         for file in files:
             try:
-                Path(file["disk_path"]).unlink(missing_ok=True)
+                for path in [file["disk_path"], *file["pictures"]]:
+                    Path(path).unlink(missing_ok=True)
             except OSError:
                 kept.append(file["display_name"])
             else:

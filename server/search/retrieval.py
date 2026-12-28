@@ -69,7 +69,7 @@ KEYWORD_SQL = """
     LIMIT %(limit)s;
 """
 CHUNK_SQL = """
-    SELECT dc.id, dc.file_id, dc.chunk_index, dc.chunk_text, dc.page_number,
+    SELECT dc.id, dc.file_id, dc.chunk_index, dc.chunk_text, dc.page_number, dc.picture_id,
            f.display_name, f.disk_path, f.folder_id, f.project_id,
            s.name AS sheet_name, r.row_number
     FROM document_chunks dc
@@ -78,9 +78,9 @@ CHUNK_SQL = """
     LEFT JOIN sheets s ON s.id = r.sheet_id
 """
 PICTURE_SQL = """
-    SELECT p.file_id, p.width, p.height, f.display_name, f.disk_path, f.folder_id, f.project_id,
+    SELECT p.id, p.file_id, p.page_number, p.width, p.height, f.display_name, f.disk_path, f.folder_id, f.project_id,
            1 - (p.embedding <=> %(vector)s::vector) AS similarity
-    FROM picture_looks p
+    FROM pictures p
     JOIN files f ON p.file_id = f.id
     WHERE 1 - (p.embedding <=> %(vector)s::vector) >= %(least)s {scope}
     ORDER BY p.embedding <=> %(vector)s::vector
@@ -285,6 +285,8 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
 
     for picture in pictures:
         picture["folder_path"] = paths.get(picture["folder_id"], "/")
+        page = picture["page_number"]
+        picture["location"] = {} if page is None else {"page": page}
 
     returned = [chunk["id"] for chunk in chunks]
     returned += [copy["id"] for hit in hits for copy in hit["duplicates"]]
