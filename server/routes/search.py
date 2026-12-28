@@ -119,6 +119,13 @@ def search(body: SearchRequest):
         ) from error
     return {
         "chunks": [as_source(chunk) for chunk in found["chunks"]],
+        # they look like the question; the words in a picture are among the chunks
+        "pictures": [
+            {name: picture[key] for name, key in (
+                ("file_id", "file_id"), ("file_name", "display_name"), ("folder_path", "folder_path"),
+                ("width", "width"), ("height", "height"), ("similarity", "similarity"))}
+            for picture in found["pictures"]
+        ],
         "returned_chunk_ids": found["returned_ids"],
         "candidate_count": found["candidate_count"],
         "result_count": found["result_count"],

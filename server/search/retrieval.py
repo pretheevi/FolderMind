@@ -6,6 +6,9 @@
 The caller decides whether to search again. It can pass the ids it already has
 in `exclude`, so each round returns something new. Nothing here calls a chat
 model or writes an answer.
+
+Pictures that look like the question are a separate list, because their scores
+are on another scale than those of text.
 """
 import logging
 import re
@@ -22,6 +25,11 @@ EXTRA = 2   # matches the keyword search may add to those
 DEFAULT_LIMIT = TOP_K + EXTRA
 DEFAULT_CANDIDATES = 25
 MAX_CANDIDATES = 100  # each one costs reranking time
+
+# Measured on ten drawn pictures: right ones mostly score 0.057 to 0.09, others up to 0.063
+LEAST_ALIKE = 0.055
+NEAR_BEST = 0.015  # others this close to the best picture are shown too
+MAX_PICTURES = 4
 
 FILE_PREFIX = re.compile(r"\AFile: [^\n]*\n\n")
 HEADING = re.compile(r"#{1,6} (.+)")
@@ -68,6 +76,15 @@ CHUNK_SQL = """
     JOIN files f ON f.id = dc.file_id
     LEFT JOIN sheet_rows r ON r.id = dc.row_id
     LEFT JOIN sheets s ON s.id = r.sheet_id
+"""
+PICTURE_SQL = """
+    SELECT p.file_id, p.width, p.height, f.display_name, f.disk_path, f.folder_id, f.project_id,
+           1 - (p.embedding <=> %(vector)s::vector) AS similarity
+    FROM picture_looks p
+    JOIN files f ON p.file_id = f.id
+    WHERE 1 - (p.embedding <=> %(vector)s::vector) >= %(least)s {scope}
+    ORDER BY p.embedding <=> %(vector)s::vector
+    LIMIT %(limit)s;
 """
 FOLDER_PATHS_SQL = """
     WITH RECURSIVE up AS (
@@ -156,6 +173,14 @@ def find_candidates(cur, query: str, vector: list[float], folder: UUID | None,
     return drop_repeated_text(candidates), len(everything) > len(ids)
 
 
+def find_pictures(cur, vector: list[float], folder: UUID | None) -> list[dict]:
+    """The pictures that look like the question, best first. Often there are none."""
+    found = cur.execute(PICTURE_SQL.format(scope=file_scope(folder)), {
+        "folder": folder, "vector": vector, "least": LEAST_ALIKE, "limit": MAX_PICTURES,
+    }).fetchall()
+    return [p for p in found if p["similarity"] >= found[0]["similarity"] - NEAR_BEST]
+
+
 def rank(question: str, candidates: list[dict]) -> str:
     """Sort by the reranker's score. If it cannot be used, leave the hybrid
     order alone and return the reason."""
@@ -241,6 +266,8 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
     with db_session() as cur:
         folder = folder_id or folder_in_question(question, cur)
         candidates, more = find_candidates(cur, query, vector, folder, exclude, size)
+        # later rounds, which exclude what was seen, would only repeat them
+        pictures = [] if exclude else find_pictures(cur, vector, folder)
 
     # no database connection is held while the model runs
     fallback_reason = rank(question, candidates)
@@ -248,7 +275,7 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
 
     with db_session() as cur:
         chunks = add_neighbours(cur, hits, exclude) if neighbours else list(hits)
-        folder_ids = {chunk["folder_id"] for chunk in chunks} | {folder}
+        folder_ids = {found["folder_id"] for found in [*chunks, *pictures]} | {folder}
         paths = {row["leaf"]: row["path"] for row in cur.execute(
             FOLDER_PATHS_SQL, (list(folder_ids - {None}),)).fetchall()}
 
@@ -256,12 +283,16 @@ def retrieve(question: str, folder_id: UUID | None = None, limit: int | None = N
         chunk["folder_path"] = paths.get(chunk["folder_id"], "/")
         chunk["location"] = location(chunk)
 
+    for picture in pictures:
+        picture["folder_path"] = paths.get(picture["folder_id"], "/")
+
     returned = [chunk["id"] for chunk in chunks]
     returned += [copy["id"] for hit in hits for copy in hit["duplicates"]]
     returned = list(dict.fromkeys(returned))
     unseen = {chunk["id"] for chunk in candidates} - set(returned)
     return {
         "chunks": chunks,
+        "pictures": pictures,
         "returned_ids": returned,
         "candidate_count": len(candidates),
         "result_count": len(hits),

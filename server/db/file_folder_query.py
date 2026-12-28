@@ -122,6 +122,14 @@ class FileFolderHandler:
             """,
             ids,
         )
+        self.db.execute(
+            """
+            INSERT INTO picture_looks (file_id, embedding, width, height)
+            SELECT %(new)s, embedding, width, height
+            FROM picture_looks WHERE file_id = %(old)s;
+            """,
+            ids,
+        )
         # each copied chunk points at the copy of its row
         self.db.execute(
             """

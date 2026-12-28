@@ -19,6 +19,8 @@ from routes.projects import refuse_if_in_project
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
+from document.picture import PictureSearchUnavailable, is_picture
+from search.pictures import check_ready, index_picture_in_background
 
 # ---------- Schemas ----------
 class RenameRequest(BaseModel):
@@ -85,10 +87,15 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
         if size_bytes > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="File is larger than 20 MB.")
 
+        picture = is_picture(filename)
         try:
+            if picture:
+                check_ready()
             DocumentValidator(temporary_disk_path).validate()
             sheets = pages = None
-            if file_extension.lower() == ".pdf":
+            if picture:
+                sections = []  # its words are read in the background
+            elif file_extension.lower() == ".pdf":
                 sections, pages = DocLoader(temporary_disk_path).load_pages()
             elif file_extension.lower() == ".xlsx":
                 sheets = format_workbook(temporary_disk_path)
@@ -98,9 +105,11 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
                 ]
             else:
                 sections = DocLoader(temporary_disk_path).load_sections()
+        except PictureSearchUnavailable as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        if not sections:
+        if not sections and not picture:
             raise HTTPException(
                 status_code=400,
                 detail="No text could be extracted from the uploaded file.",
@@ -120,6 +129,10 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
         db.connection.commit()
         file_persisted = True
 
+        if picture:
+            background_tasks.add_task(
+                index_picture_in_background, file_id, filename, permanent_disk_path)
+            return row
         background_tasks.add_task(
             index_file_in_background,
             file_id,

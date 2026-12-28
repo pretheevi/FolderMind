@@ -6,6 +6,9 @@ import zipfile
 from pathlib import Path
 
 
+from document.picture import PICTURE_TYPES, open_picture
+
+
 class DocumentValidator:
     def __init__(self, file_path: str):
         self.file_path = file_path
@@ -23,6 +26,7 @@ class DocumentValidator:
             ".docx": self.validate_docx,
             ".xlsx": self.validate_xlsx,
         }
+        supported_extensions |= dict.fromkeys(PICTURE_TYPES, self.validate_picture)
         if extension not in supported_extensions:
             raise ValueError(f"Unsupported file extension: {extension}")
         return supported_extensions[extension]()
@@ -41,6 +45,10 @@ class DocumentValidator:
 
         if not contents.strip():
             raise ValueError(f"{extension} file is empty.")
+        return True
+
+    def validate_picture(self) -> bool:
+        open_picture(self.file_path)
         return True
 
     def validate_txt(self) -> bool:

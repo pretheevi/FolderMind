@@ -6,6 +6,7 @@ from db.projects import Projects
 from search.rag import file_scope, db_session, find_folder
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
+from document import picture
 from search.reranker import import_libraries
 from search.retrieval import retrieve
 from search.row_count import count_rows
@@ -72,6 +73,10 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
     more finds more but is slower.
     include_neighbours also returns the text just before and after each match.
 
+    Pictures that look like the question are listed by name at the end. This compares
+    how they look, so a name there is a hint, not proof. Words in a picture are found
+    like any other text, and read_document returns all of them.
+
     Files of a project also show where they are on disk. Edit them there; the search
     follows within a few seconds."""
     try:
@@ -84,7 +89,13 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
         None if candidate_limit is None else max(1, candidate_limit),
         exclude, refinement, include_neighbours,
     )
+    pictures = "\n".join(
+        f"{p['folder_path'].rstrip('/')}/{p['display_name']} (likeness {p['similarity']:.3f})"
+        for p in found["pictures"])
+    pictures = f"Pictures that may look like this:\n{pictures}" if pictures else ""
     if not found["chunks"]:
+        if pictures:
+            return pictures
         return "No matches." if not exclude_chunk_ids else "No matches besides the excluded chunks."
     ranking = "reranked" if found["reranked"] else (
         f"hybrid order, not reranked: {found['fallback_reason']}")
@@ -96,7 +107,7 @@ def search_documents(question: str, folder_path: str = "", limit: int | None = N
         f"returned_chunk_ids: {json.dumps([str(i) for i in found['returned_ids']])}",
     ])
     blocks = [f"{describe(chunk)}\n{redact(chunk['chunk_text'])}" for chunk in found["chunks"]]
-    return "\n\n---\n\n".join([*blocks, summary])
+    return "\n\n---\n\n".join([*blocks, *([pictures] if pictures else []), summary])
 
 
 @mcp.tool()
@@ -205,4 +216,5 @@ def list_projects() -> str:
 
 if __name__ == "__main__":
     import_libraries()  # must come first, see there
+    picture.import_libraries()
     mcp.run()  # talks to the desktop app over stdin/stdout

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from document.doc_loader import DocLoader
+from document.picture import is_picture, open_picture, word_reader
 from document.sheet_formatter import format_workbook, row_section
 from document.redact import redact
 
@@ -43,6 +44,9 @@ def _parts(path: str, sheet: str) -> tuple[str, str | None, list[tuple[int, str]
             (number, redact(row_section(name, number, data).removeprefix(label)))
             for number, data in found[0]["rows"]
         ]
+    if is_picture(path):
+        words = word_reader.read(open_picture(path))
+        return "section", None, [(1, redact(words))] if words else []
     loader = DocLoader(path)
     if extension == ".pdf":
         texts, numbers = loader.load_pages()
@@ -81,6 +85,8 @@ def read_text(path: str, sheet: str = "", heading: str = "", start: int | None =
     the rest. Raises ValueError when the part asked for does not exist."""
     unit, sheet_name, parts = _parts(path, sheet)
     total = len(parts)
+    if not parts and is_picture(path):
+        raise ValueError("There is no readable text in this picture.")
     if heading.strip():
         if unit != "section":
             raise ValueError(f"This file is divided into {unit}s, not headings. Use start and end.")

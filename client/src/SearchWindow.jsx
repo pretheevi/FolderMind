@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { api, itemsPath } from './api';
+import { api, fileUrl, itemsPath } from './api';
 import { drag } from './drag';
 import Icon from './Icon';
 import { useSaved } from './saved';
@@ -104,7 +104,32 @@ function Result({ result, onOpen }) {
   );
 }
 
-const EMPTY = { asked: null, results: [], seen: [], more: false, error: '' };
+// Pictures that look like the question. They have no text to show, so only a small
+// version and the name.
+function Pictures({ pictures, onOpen }) {
+  return (
+    <section aria-label="Pictures" className="result p-2">
+      <h3 className="m-0 mb-1.5 text-xs font-bold">Pictures that look like this</h3>
+      <ul className="m-0 p-0 list-none grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
+        {pictures.map((p) => (
+          <li key={p.file_id} className="min-w-0">
+            <button
+              type="button"
+              title={`Open ${p.folder_path}/${p.file_name}`.replace('//', '/')}
+              onClick={() => onOpen({ ...p, location: {}, text: '' })}
+              className="w-full text-left cursor-pointer hover:underline"
+            >
+              <img src={fileUrl(p.file_id)} alt="" loading="lazy" className="block w-full h-20 object-contain bg-[var(--surface-2)] border border-[var(--border)]" />
+              <span className="block mt-1 text-[11px] truncate">{p.file_name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const EMPTY = { asked: null, pictures: [], results: [], seen: [], more: false, error: '' };
 
 // Finds passages in every file. `onOpen(file, path, target)` shows one on the left:
 // `target` is its location and its text.
@@ -146,6 +171,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
       });
       setFound({
         asked,
+        pictures: [...previous.pictures, ...data.pictures], // only the first request has any
         results: [...previous.results, ...group(data.chunks)],
         seen: [...previous.seen, ...data.returned_chunk_ids],
         more: data.more_candidates_available && data.result_count > 0,
@@ -191,11 +217,15 @@ export default function SearchWindow({ open, onOpen, onClose }) {
     if (turn === opening.current) onOpen(file, path, { ...result.location, text: result.text.replace(FILE_LINE, '') }); // only the last click
   };
 
-  const { asked, results, more, error } = found;
+  const { asked, pictures, results, more, error } = found;
   const unsure = results.length > 0 && results.every((r) => r.score !== null && r.score < 0.02);
+  const count = [[pictures.length, 'picture'], [results.length, 'passage']]
+    .filter(([n]) => n)
+    .map(([n, name]) => `${n} ${name}${n > 1 ? 's' : ''}`)
+    .join(' and ');
   const note = busy
     ? 'Searching…'
-    : error || (asked && (!results.length ? 'Nothing found.' : unsure ? 'Not sure these answer it. Here are the closest passages.' : `${results.length} passages, best first`));
+    : error || (asked && (!count ? 'Nothing found.' : unsure ? 'Not sure these passages answer it. They are the closest.' : `${count}, best first`));
 
   return (
     <section
@@ -225,9 +255,10 @@ export default function SearchWindow({ open, onOpen, onClose }) {
       <div ref={list} aria-busy={busy} className="sunken flex-1 min-h-0 mx-1 overflow-y-auto">
         {!asked && (
           <p className="m-0 p-6 text-center text-xs leading-relaxed text-[var(--text-2)]">
-            Search looks inside your files and shows the passages that best answer your question. Click one to open it there.
+            Search looks inside your files and shows the passages and pictures that best match your question. Click one to open it there.
           </p>
         )}
+        {pictures.length > 0 && <Pictures pictures={pictures} onOpen={show} />}
         <ol className="m-0 p-0 list-none">
           {results.map((r) => <Result key={r.chunk_id} result={r} onOpen={show} />)}
         </ol>

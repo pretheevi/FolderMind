@@ -45,7 +45,8 @@ Claude / AI assistant ──HTTP or MCP──> search, count, rows ──┘
 4. An assistant asks a question and answers from the returned text.
 
 Supported types: `.txt` `.md` `.html` `.pdf` `.csv` `.json` `.xml` `.docx`
-`.xlsx`, including Postman collections. In a project folder, code and any other
+`.xlsx`, including Postman collections, and pictures: `.png` `.jpg` `.jpeg` `.webp` `.gif`.
+In a project folder, code and any other
 text file too.
 
 ### Project folders
@@ -68,6 +69,23 @@ changes, by an editor, Git or an AI assistant, the app and search follow in a fe
   files over 500 KB.
 - A project can have up to 5,000 files.
 
+### Pictures
+
+A picture can be found in two ways. Both run on your computer, and no AI writes a description.
+
+| | Made by | Finds |
+|---|---|---|
+| How it looks | `nomic-embed-vision-v1.5`, one embedding a picture | "sailing boat at sunset" |
+| The words in it | RapidOCR, saved as ordinary text | "receipt 4417" |
+
+- A picture is ready about a second after its turn comes. It can be found by its look
+  first, and by its words a moment later.
+- Search returns pictures as a separate list, because their scores are on another scale than
+  those of text. A picture is only listed if it is close enough to the question, at most four.
+- On ten drawn test pictures and 20 questions, the look alone put the right picture first
+  19 times, and look or words did so every time. Real photos will be harder.
+- Table columns can lose their order, and handwriting may be read wrongly.
+
 ### What is stored
 
 | Where | What |
@@ -75,6 +93,7 @@ changes, by an editor, Git or an AI assistant, the app and search follow in a fe
 | `server/storage/` | The original file, unchanged |
 | `folders`, `files` | Folder tree, file name, path, size, indexing status |
 | `document_chunks` | Chunk text, embedding, and the Excel row or PDF page it came from |
+| `picture_looks` | One per picture: the embedding of its look, and its size |
 | `sheets` | One per Excel sheet: name, order, hidden, header rows, columns |
 | `sheet_rows` | One per Excel data row, its values as JSON |
 | `projects` | One per project folder: where it is, its state and its last update |
@@ -280,6 +299,7 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
       "duplicates": []
     }
   ],
+  "pictures": [],
   "returned_chunk_ids": ["3f0c9a52-6a51-4b0e-9d53-0f6a2f1f7c11"],
   "candidate_count": 25,
   "result_count": 1,
@@ -298,6 +318,9 @@ A large Excel file takes 1 to 3 seconds, because the workbook is read each time.
 }
 ```
 
+- `pictures` lists pictures that look like the question, each with `file_id`, `file_name`,
+  `folder_path`, `width`, `height` and `similarity`. It is empty when none is close, and in
+  later rounds (with `exclude_chunk_ids`). Words in a picture are in `chunks`.
 - `location` holds `page`, `sheet` and `row`, or `heading`, and only what is
   known. It is empty for a plain text file.
 - `score` is empty when the hybrid order was used. A neighbour has no score; it
@@ -463,6 +486,12 @@ itself, and search still works without it, but ranks less well
 cd server; .\venv\Scripts\python.exe -m search.reranker
 ```
 
+To upload pictures, also download the two picture models once (about 130 MB):
+
+```powershell
+cd server; .\venv\Scripts\python.exe -m search.pictures
+```
+
 **3. Start the server**
 
 It creates its tables the first time, and listens on <http://127.0.0.1:8000>.
@@ -591,41 +620,26 @@ run and not changed after it. Result on 27 December 2026:
   proof that the text answers the question.
 - **Search quality is measured on a small set only:** 24 questions about made-up files.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
-- Images, charts and scanned PDFs are not read.
+- Pictures inside PDF, Word and Excel files, and scanned PDFs, are not read.
+- Pictures are not described, so a question about their meaning can miss them.
 
 ## Plans
 
 Nothing in this section is built yet.
 
-### Next: search in images, audio and video
+### Next: more kinds of media
 
-All models run locally. The names are candidates that have not been tried here.
+Pictures uploaded as single files are done; see [Pictures](#pictures). The next steps, in order:
 
-**Images** get two things, saved separately:
-
-| Saved | Made by | Finds |
-|---|---|---|
-| Image embedding | `nomic-embed-vision-v1.5` | How a picture looks, such as "red logo" |
-| Description, visible text and their text embedding | A small vision model, `qwen3-vl:2b` or `moondream` | Meaning and exact words. The assistant and the reranker can read it |
-
-- The two are searched separately and the rankings merged, because image and text
-  scores are not on the same scale.
-- An image is embedded first, so it can be found soon. The slower description follows
-  in the background.
-- Descriptions are marked as written by AI, because they can be wrong.
-- Both are saved once and made again only when the image changes.
-
-**Audio** is turned into text with times by `faster-whisper`, so a result opens at the
-right moment.
-
-**Video** uses both: its speech as text, and a picture every few seconds as an image
-embedding. Only pictures where the scene changes get a description, to save time.
-
-The steps, in order:
-
-1. Check that the installed `nomic-embed-text` is v1.5, which the image model needs.
-2. Compare the two vision models on about ten made-up pictures, for speed and accuracy.
-3. Build images, then audio, then video.
+1. **Audio**, turned into text with times by `faster-whisper`, so a result opens at the
+   right moment.
+2. **Video**, which uses both: its speech as text, and the look of a picture every few seconds.
+   The upload limit of 20 MB has to grow for this.
+3. **Pictures, audio and video in project folders**, with the same code.
+4. **Descriptions of pictures**, if they are still missed. On a 4-core laptop without a
+   graphics card, `qwen3-vl:2b` was accurate but took about 100 seconds a picture, so it would
+   run in the background. `moondream` took 22 seconds but made up facts, such as a customer's
+   name on a receipt.
 
 ### Later: work on projects in the app
 

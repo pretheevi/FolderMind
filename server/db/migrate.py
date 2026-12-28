@@ -62,6 +62,15 @@ STATEMENTS = [
         created_at  timestamptz DEFAULT now()
     )
     """,
+    # how a picture looks; the words in it are ordinary chunks
+    """
+    CREATE TABLE IF NOT EXISTS picture_looks (
+        file_id   uuid PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+        embedding vector(768) NOT NULL,
+        width     int NOT NULL,
+        height    int NOT NULL
+    )
+    """,
     "ALTER TABLE files ADD COLUMN IF NOT EXISTS index_status TEXT",
     # Indexing runs inside the server, so a restart ends any unfinished job. Project
     # files are left as they are, because the watcher goes on with them.
