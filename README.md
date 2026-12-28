@@ -406,6 +406,9 @@ searches, so you ask a question again after a refresh. Closing an app forgets it
 - **CSV, JSON, XML, HTML and text preview:** CSV as a table, JSON (in colour) and XML
   on indented lines, HTML as a page in the same locked frame as Word. All but
   text can also be shown as their source.
+- **Links in XML:** a web address opens in a new browser tab. The name of another file, such
+  as `images/moon.png` or `../other.xml`, opens that file if it is in FolderMind at that place.
+  Nothing is fetched from the web, so search does not know what is behind a web address.
 
 ## Claude integration
 

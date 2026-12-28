@@ -34,6 +34,7 @@ requests from this address only.
 | `SearchWindow.jsx` | Search |
 | `*Preview.jsx` | One preview for each kind of file |
 | `LockedFrame.jsx` | The frame for Word and HTML files: no scripts, nothing from other servers |
+| `XmlPreview.jsx`, `xmlLinks.js` | XML with links to the web and to other files |
 | `passage.js` | Finds a search passage in text, CSV, JSON and XML files |
 | `api.js` | Calls to the server, and its address |
 | `theme.js`, `ThemeMenu.jsx` | The chosen style and colours, and the menu that changes them |

@@ -18,6 +18,12 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
     drag(e, (moved) => setWidth(Math.max(180, Math.min(start + moved, widest))));
   };
 
+  // the file with the link keeps its tab
+  const openLink = (from) => (file, path) => {
+    pin(from);
+    open(file, path, false);
+  };
+
   const active = tabs.find((t) => t.file.id === activeId)?.file;
 
   // the panels fit the size of this window, not of the browser
@@ -81,9 +87,9 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
             </div>
           )}
           {/* hidden tabs stay mounted, so they keep their sheet and scroll position */}
-          {tabs.map(({ file, target, unseen }) => (
+          {tabs.map(({ file, path, target, unseen }) => (
             <div key={file.id} className={file.id === activeId ? 'h-full' : 'hidden'}>
-              {!unseen && <Preview file={file} target={target} />}
+              {!unseen && <Preview file={file} target={target} path={path} files={files} onOpen={openLink(file.id)} />}
             </div>
           ))}
         </div>

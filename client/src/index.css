@@ -400,6 +400,19 @@ section.window:focus-visible {
   list-style: none;
 }
 
+.link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.link.web::after {
+  content: '\2197';
+}
+
 .markdown a {
   color: var(--accent);
   text-decoration: underline;

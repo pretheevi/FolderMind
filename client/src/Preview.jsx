@@ -8,6 +8,7 @@ import OriginalPreview from './OriginalPreview';
 import PdfPreview from './PdfPreview';
 import SheetPreview from './SheetPreview';
 import TextPreview from './TextPreview';
+import XmlPreview from './XmlPreview';
 
 // loaded on first use
 const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
@@ -26,7 +27,7 @@ const source = { id: 'source', label: 'Source', title: 'The file as it was writt
 
 // The ways to look at each kind of file. The first one opens by default, and can
 // go to the `target` of a search result: a sheet and row, a page, a
-// heading, or else its text.
+// heading, or else its text. `place` is what a view with links to other files needs.
 const VIEWS = {
   xlsx: [
     { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
@@ -48,8 +49,8 @@ const VIEWS = {
     { ...source, show: (file) => <TextPreview file={file} Text={JsonText} /> },
   ],
   xml: [
-    { id: 'indented', label: 'Preview', title: 'On indented lines', show: (file, target) => <TextPreview file={file} target={target} format={indentXml} /> },
-    source,
+    { id: 'indented', label: 'Preview', title: 'On indented lines', show: (file, target, place) => <XmlPreview file={file} target={target} format={indentXml} {...place} /> },
+    { ...source, show: (file, target, place) => <XmlPreview file={file} {...place} /> },
   ],
   html: [
     { id: 'page', label: 'Preview', title: 'The page, without scripts or anything from other sites', show: (file, target) => <HtmlPreview file={file} target={target} /> },
@@ -72,7 +73,7 @@ const LARGEST_TEXT = 2 * 1024 * 1024;
 const LOADED_ONCE = ['xlsx', 'pdf', 'docx'];
 
 // A file in the view that suits its type. Any other type, such as code, is shown as text.
-export default function Preview({ file, target }) {
+export default function Preview({ file, target, ...place }) {
   const ext = file.display_name.split('.').pop().toLowerCase();
   const views = VIEWS[ext] ?? VIEWS.txt;
   const version = LOADED_ONCE.includes(ext) ? file.content_hash : '';
@@ -109,7 +110,7 @@ export default function Preview({ file, target }) {
       )}
       {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
         <div key={`${v.id} ${version}`} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
-          <Suspense fallback={note('Loading…')}>{v.show(file, target)}</Suspense>
+          <Suspense fallback={note('Loading…')}>{v.show(file, target, place)}</Suspense>
         </div>
       ))}
     </div>
