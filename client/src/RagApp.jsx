@@ -1,16 +1,16 @@
-import { useState } from 'react';
 import { X } from 'lucide-react';
 import { drag } from './drag';
 import Explorer from './Explorer';
 import Icon from './Icon';
 import Preview from './Preview';
+import { useSaved } from './saved';
 import SearchWindow from './SearchWindow';
 import { FileIcon } from './ui';
 
 // Find, search and read files: the folder tree, the open files and the search window
 export default function RagApp({ files, tabs: view, searching, onCloseSearch }) {
   const { tabs, activeId, open, close, pin, show } = view;
-  const [width, setWidth] = useState(260);
+  const [width, setWidth] = useSaved('rag.treeWidth', 260, Number.isFinite);
 
   const resize = (e) => {
     const start = e.currentTarget.previousElementSibling.offsetWidth;
@@ -81,9 +81,9 @@ export default function RagApp({ files, tabs: view, searching, onCloseSearch }) 
             </div>
           )}
           {/* hidden tabs stay mounted, so they keep their sheet and scroll position */}
-          {tabs.map(({ file, target }) => (
+          {tabs.map(({ file, target, unseen }) => (
             <div key={file.id} className={file.id === activeId ? 'h-full' : 'hidden'}>
-              <Preview file={file} target={target} />
+              {!unseen && <Preview file={file} target={target} />}
             </div>
           ))}
         </div>

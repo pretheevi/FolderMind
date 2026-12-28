@@ -37,6 +37,7 @@ requests from this address only.
 | `passage.js` | Finds a search passage in text, CSV, JSON and XML files |
 | `api.js` | Calls to the server, and its address |
 | `theme.js`, `ThemeMenu.jsx` | The chosen style and colours, and the menu that changes them |
+| `saved.js` | Saves the windows, open files and open folders in the browser, for the next refresh |
 | `index.css` | The retro style and everything both styles share |
 | `modern.css` | What the modern style changes |
 | `Icon.jsx` | Which picture each icon name has in each style |

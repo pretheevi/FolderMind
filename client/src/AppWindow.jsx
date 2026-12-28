@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { drag } from './drag';
 import Icon from './Icon';
+import { useSaved } from './saved';
 
 const BUTTON = 'btn icon-btn size-6 shrink-0 grid place-items-center text-[var(--text)] cursor-pointer';
 const NARROWEST = 380;
@@ -27,15 +28,17 @@ const firstBox = (order, size) => {
   return { x: Math.max(0, Math.min(140 + order * 48, window.innerWidth - w)), y: 24 + order * 40, w, h };
 };
 
+const isBox = (value) => ['x', 'y', 'w', 'h'].every((side) => Number.isFinite(value?.[side]));
+
 // The frame of an app: move it by the title bar, resize it by its edges. A minimized
 // window stays loaded, so it comes back from the taskbar as it was. `covered` is true
 // below a maximized window. `tools` are extra buttons in the title bar.
 export default function AppWindow({
-  title, icon, order, size, turn, active, minimized, maximized, covered, tools,
+  id, title, icon, order, size, turn, active, minimized, maximized, covered, tools,
   onActivate, onMinimize, onMaximize, onClose, children,
 }) {
   const frame = useRef(null);
-  const [box, setBox] = useState(() => firstBox(order, size));
+  const [box, setBox] = useSaved(`${id}.box`, firstBox(order, size), isBox);
 
   useEffect(() => {
     if (active && !frame.current.contains(document.activeElement)) frame.current.focus();

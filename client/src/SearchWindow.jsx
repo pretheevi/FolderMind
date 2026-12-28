@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { api, itemsPath } from './api';
 import { drag } from './drag';
 import Icon from './Icon';
+import { useSaved } from './saved';
 import { FileIcon } from './ui';
 
 const LIMIT = 5; // matches per request
@@ -112,7 +113,7 @@ export default function SearchWindow({ open, onOpen, onClose }) {
   const [folder, setFolder] = useState('');
   const [found, setFound] = useState(EMPTY); // `asked` is the search these results answer
   const [busy, setBusy] = useState(false);
-  const [width, setWidth] = useState(384);
+  const [width, setWidth] = useSaved('rag.searchWidth', 384, Number.isFinite);
   const panel = useRef(null);
   const input = useRef(null);
   const list = useRef(null);

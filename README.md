@@ -352,6 +352,10 @@ All show the same files, and a change in one shows in the others. The **Theme**
 button in the taskbar changes the look: a modern or a retro style, each in light or dark
 colours or the same as your computer. Your browser remembers the choice.
 
+After a refresh, the desktop comes back as you left it: windows and their places, open files
+and open folders. The browser saves only ids and sizes for this, not file names, contents or
+searches, so you ask a question again after a refresh. Closing an app forgets its state.
+
 - **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
   paste, delete and copy path, in both apps. The folder tree also has a name filter.
 - **Projects:** the "Open a project folder" button opens a project folder by its path. The status

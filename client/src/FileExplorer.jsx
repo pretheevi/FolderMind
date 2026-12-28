@@ -4,6 +4,7 @@ import BinList from './BinList';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
 import Icon from './Icon';
+import { isIds, recall, remember } from './saved';
 import { FileIcon, IconButton, Message } from './ui';
 import UploadInputs from './UploadInputs';
 import { listingOf, livePath } from './useFiles';
@@ -43,11 +44,18 @@ function Tile({ name, icon, title, note, selected, faded, dragging, onSelect, on
   );
 }
 
+// The last place before a refresh. Its folders get their names from the server.
+function firstTrail() {
+  const { folders, bin } = recall('files.place', { folders: [], bin: false }, (value) => isIds(value?.folders));
+  if (bin) return [HOME, { path: [], bin: true }];
+  return folders.length ? [HOME, { path: folders.map((id) => ({ id })), bin: false }] : [HOME];
+}
+
 // Every folder in a window of its own, one at a time. `onOpenFile(file, path)`
 // shows a file in the other app.
 export default function FileExplorer({ files, onOpenFile }) {
   const { listings, watch, load, clipboard } = files;
-  const [trail, setTrail] = useState([HOME]); // places visited; the last one is shown
+  const [trail, setTrail] = useState(firstTrail); // places visited; the last one is shown
   const [selectedId, setSelectedId] = useState(null);
   const [menu, openMenu] = useMenu();
   const fileInput = useRef(null);
@@ -63,6 +71,9 @@ export default function FileExplorer({ files, onOpenFile }) {
     watch('window', shownIds ? shownIds.split(',') : []);
     return () => watch('window', []);
   }, [watch, shownIds]);
+  useEffect(() => {
+    remember('files.place', { folders: shownIds ? shownIds.split(',') : [], bin: place.bin });
+  }, [shownIds, place.bin]);
 
   const go = (next) => {
     setSelectedId(null);
@@ -140,7 +151,7 @@ export default function FileExplorer({ files, onOpenFile }) {
             <span key={folder.id} className="h-full flex items-center">
               ›
               <button type="button" onClick={() => go({ path: path.slice(0, i + 1), bin: false })} {...dropPlace(path.slice(0, i + 1), files)} className={crumb}>
-                {folder.name}
+                {folder.name ?? '…'}
               </button>
             </span>
           ))}

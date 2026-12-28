@@ -5,6 +5,7 @@ import Bin from './Bin';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
 import Icon from './Icon';
+import { isIds, recall, remember } from './saved';
 import { FileIcon, IconButton } from './ui';
 import UploadInputs from './UploadInputs';
 import { listingOf, livePath } from './useFiles';
@@ -15,10 +16,22 @@ const STATUS = {
   failed: { color: 'var(--danger)', label: 'Failed' },
 };
 
+// The open folders that still exist, or null while that is not known
+function openFolders(listings, expanded) {
+  const open = [];
+  const visit = (folderId) => {
+    const listing = listingOf(listings, folderId);
+    if (!listing) return !expanded.has(folderId) && folderId !== null;
+    if (folderId && expanded.has(folderId)) open.push(folderId);
+    return !listing.error && listing.folders.every((folder) => visit(folder.id));
+  };
+  return visit(null) ? open : null;
+}
+
 // The folder tree. `onOpen(file, path, pinned)` shows a file on the right.
 export default function Explorer({ files, activeId, onOpen }) {
   const { listings, clipboard, progress, done, load, reload, watch } = files;
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [expanded, setExpanded] = useState(() => new Set(recall('rag.folders', [], isIds)));
   const [selected, setSelected] = useState(null); // { type, item, path }
   const [menu, openMenu] = useMenu();
   const [query, setQuery] = useState('');
@@ -35,6 +48,11 @@ export default function Explorer({ files, activeId, onOpen }) {
     watch('tree', [...expanded]);
     return () => watch('tree', []);
   }, [watch, expanded]);
+
+  useEffect(() => {
+    const open = openFolders(listings, expanded);
+    if (open) remember('rag.folders', open);
+  }, [listings, expanded]);
 
   const expand = (folderId, open = !expanded.has(folderId)) => {
     setExpanded((all) => {

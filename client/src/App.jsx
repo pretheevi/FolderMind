@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import AppWindow from './AppWindow';
 import BinApp from './BinApp';
 import { DesktopIcons, Taskbar } from './Desktop';
@@ -6,6 +5,7 @@ import { dropPlace } from './dragDrop';
 import FileExplorer from './FileExplorer';
 import Icon from './Icon';
 import RagApp from './RagApp';
+import { forget, useSaved } from './saved';
 import { useFiles } from './useFiles';
 import { useTabs } from './useTabs';
 
@@ -16,10 +16,15 @@ const APPS = [
   { id: 'bin', title: 'Bin', icon: 'bin', size: { w: 560, h: 420 } },
 ];
 
+const isWindows = (value) =>
+  Array.isArray(value) &&
+  value.every((w) => APPS.some((app) => app.id === w?.id) && Number.isFinite(w.turn)) &&
+  new Set(value.map((w) => w.id)).size === value.length;
+
 // The desktop: icons that open apps, and a taskbar with the ones that are open
 export default function App() {
-  const [windows, setWindows] = useState([]); // { id, minimized, maximized, turn }; the highest turn is on top
-  const [searching, setSearching] = useState(() => window.innerWidth >= 1024);
+  const [windows, setWindows] = useSaved('windows', [], isWindows); // { id, minimized, maximized, turn }; the highest turn is on top
+  const [searching, setSearching] = useSaved('searching', window.innerWidth >= 1024, (value) => typeof value === 'boolean');
   const tabs = useTabs();
   const files = useFiles(tabs.onChange);
 
@@ -39,6 +44,7 @@ export default function App() {
   const minimize = (id) => change(id, { minimized: true });
   const close = (id) => {
     setWindows((all) => all.filter((w) => w.id !== id));
+    forget(id); // it starts afresh next time
     if (id === 'rag') tabs.clear();
   };
 
@@ -73,6 +79,7 @@ export default function App() {
         {open.map(({ id, title, icon, size, turn, minimized, maximized }) => (
           <AppWindow
             key={id}
+            id={id}
             title={title}
             icon={icon}
             order={APPS.findIndex((app) => app.id === id)}
