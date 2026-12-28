@@ -455,8 +455,8 @@ searches, so you ask a question again after a refresh. Closing an app forgets it
 - **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
   over a taskbar button to bring that window up. Drop files or folders from your
   computer onto a folder to upload them.
-- **Search:** lists the passages that best answer a question, each marked as a strong
-  match, a possible match or "not sure". Click one to open the file at that heading
+- **Search:** lists the passages that best answer a question, each marked as closely
+  related, a possible match or "not sure". Click one to open the file at that heading
   (Markdown, Word, HTML), page (PDF), row (Excel, CSV) or passage (text, JSON, XML).
   It shows passages from your files, not a written answer.
 - **Bin:** deleted files and folders wait here, and search and the
@@ -683,11 +683,11 @@ chance alone can move a number by up to 5 points:
 
 - **Reranking helps clearly:** 14 points more in first place. The right file came first for 99%.
 - **It knows when a subject is missing.** For 100 questions about seven articles that were not
-  indexed, 1 result was called a strong match.
+  indexed, 1 result was called closely related.
 - **It does not know whether the answer is there.** For 100 trick questions, which fit an
-  article but have no answer in it, 82 were called a strong match. "Strong" means that a passage
+  article but have no answer in it, 82 were called closely related. That means only that a passage
   is about the question, so read it before relying on it.
-- Of the 51 times that another passage came first, 44 were also called strong. Some of
+- Of the 51 times that another passage came first, 44 were also called closely related. Some of
   those do answer the question, but only the passage it was written for counts.
 - The questions were written while looking at the text, which favours keywords. The articles
   are clean English text: this says nothing about scans, spreadsheets, code or other languages.
@@ -727,7 +727,7 @@ chance alone can move a number by up to 5 points:
   proof that the text answers the question.
 - **Search quality is measured on clean text only:** 300 questions about Wikipedia articles and
   24 about made-up files, not on large, messy ones.
-- **A strong match can lack the answer.** It means that the passage is about the question.
+- **A closely related passage can lack the answer.** The label means that the passage is about the question.
 - **Search quality on code is not measured,** and the models were made for ordinary text.
 - A project with hours of recordings or video keeps the processor busy for hours when it is
   first opened, and a new picture waits until the video being read is done.

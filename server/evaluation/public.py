@@ -167,7 +167,7 @@ def main() -> None:
     print(f"  right file first: {share(sum(r['best']['display_name'] == r['file'] for r in found), len(found))}")
     print(f"  average time {sum(r['seconds'] for r in found) / len(found):.2f} s")
 
-    print("\nThe first result is called       strong   possible   not sure")
+    print("\nThe first result is called      closely   possible   not sure")
     for name, results in (("right passage first", [r for r in found if r["place"] == 1]),
                           ("another passage first", [r for r in found if r["place"] != 1]),
                           ("no answer in the files", missing), ("trick question", tricked)):

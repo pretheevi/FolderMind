@@ -9,12 +9,13 @@ import { FileIcon } from './ui';
 const LIMIT = 5; // matches per request
 const NARROWEST = 280;
 
-// The score is how well a passage answers the question, from 0 to 1. It is
+// The score is how closely a passage fits the question, from 0 to 1. A high one does
+// not mean that the answer is in it: 82 of 100 trick questions scored high too. It is
 // missing when the server could not use its reranking model. A low score does not
 // mean a wrong passage: right ones score low when the question uses other words.
 function strength(score) {
   if (score === null) return null;
-  if (score >= 0.5) return { label: 'Strong match', color: 'var(--good)' };
+  if (score >= 0.5) return { label: 'Closely related', color: 'var(--good)' };
   if (score >= 0.02) return { label: 'Possible match', color: 'var(--maybe)' };
   return { label: 'Not sure, check it', color: 'var(--text-3)' };
 }

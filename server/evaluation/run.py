@@ -25,7 +25,7 @@ from search.reranker import RerankerUnavailable, reranker
 
 HERE = Path(__file__).parent
 TOP = 5
-# the scores from which the app calls a passage a strong or a possible match
+# the scores from which the app calls a passage closely related or a possible match
 STRONG, POSSIBLE = 0.5, 0.02  # as in client/src/SearchWindow.jsx
 
 
@@ -124,13 +124,13 @@ def main() -> None:
     unanswerable = [r for r in reranked if "text" not in r]
     fooled = [r for r in unanswerable if r["best"]["score"] >= STRONG]
     print(f"  no answer in the files: {len(unanswerable) - len(fooled)} of {len(unanswerable)} "
-          "correctly not called a strong match")
+          "correctly not called closely related")
     for r in fooled:
-        print(f"  - {r['question']}\n      strong match in {r['best']['display_name']}")
+        print(f"  - {r['question']}\n      closely related in {r['best']['display_name']}")
     scores = [r["best"]["score"] for r in reranked if r["place"] == 1]
     unsure = sum(score < POSSIBLE for score in scores)
     strong = sum(score >= STRONG for score in scores)
-    print(f"  right passage first, and called: strong {strong}, "
+    print(f"  right passage first, and called: closely related {strong}, "
           f"possible {len(scores) - strong - unsure}, not sure {unsure}")
     report("Without reranking", hybrid)
 
