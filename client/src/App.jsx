@@ -1,3 +1,4 @@
+import { fileUrl } from './api';
 import AppWindow from './AppWindow';
 import BinApp from './BinApp';
 import { DesktopIcons, Taskbar } from './Desktop';
@@ -7,12 +8,16 @@ import Icon from './Icon';
 import RagApp from './RagApp';
 import { forget, useSaved } from './saved';
 import { useFiles } from './useFiles';
+import TestRunnerApp from './TestRunnerApp';
 import { useTabs } from './useTabs';
+import VideoApp from './VideoApp';
 
 // an app opens at full size, unless it has a `size`
 const APPS = [
   { id: 'rag', title: 'FolderMind RAG', icon: 'rag' },
   { id: 'files', title: 'File Explorer', icon: 'files' },
+  { id: 'video', title: 'Video Player', icon: 'player', size: { w: 900, h: 560 } },
+  { id: 'tests', title: 'Test Runner', icon: 'tests', size: { w: 960, h: 600 } },
   { id: 'bin', title: 'Bin', icon: 'bin', size: { w: 560, h: 420 } },
 ];
 
@@ -26,7 +31,19 @@ export default function App() {
   const [windows, setWindows] = useSaved('windows', [], isWindows); // { id, minimized, maximized, turn }; the highest turn is on top
   const [searching, setSearching] = useSaved('searching', window.innerWidth >= 1024, (value) => typeof value === 'boolean');
   const tabs = useTabs();
-  const files = useFiles(tabs.onChange);
+  const [video, setVideo] = useSaved('video.selected', '', (value) => typeof value === 'string'); // the one in the player
+  const playVideo = (file) => {
+    setVideo(file.id);
+    show('video');
+  };
+  const [wallpaper, setWallpaper] = useSaved('wallpaper', '', (value) => typeof value === 'string'); // a file id
+  // the sheet in the Test Runner: "file id/position", or a file id for its first one
+  const [testSheet, setTestSheet] = useSaved('tests.sheet', '', (value) => typeof value === 'string');
+  const runTests = (file) => {
+    setTestSheet(file.id);
+    show('tests');
+  };
+  const files = { ...useFiles(tabs.onChange), playVideo, runTests, wallpaper, setWallpaper };
 
   const withIcon = (app) => (app.id === 'bin' && files.binned.items.length ? { ...app, icon: 'binFull' } : app);
   const visible = windows.filter((w) => !w.minimized);
@@ -46,6 +63,8 @@ export default function App() {
     setWindows((all) => all.filter((w) => w.id !== id));
     forget(id); // it starts afresh next time
     if (id === 'rag') tabs.clear();
+    if (id === 'video') setVideo('');
+    if (id === 'tests') setTestSheet('');
   };
 
   const openFile = (file, path) => {
@@ -57,6 +76,8 @@ export default function App() {
     rag: <RagApp files={files} tabs={tabs} searching={searching} onCloseSearch={() => setSearching(false)} />,
     files: <FileExplorer files={files} onOpenFile={openFile} />,
     bin: <BinApp files={files} />,
+    tests: <TestRunnerApp files={files} chosen={testSheet} onChoose={setTestSheet} />,
+    video: <VideoApp files={files} selected={video} onSelect={setVideo} />,
   };
   const searchButton = (
     <button
@@ -74,7 +95,10 @@ export default function App() {
   return (
     <div className="desktop h-dvh flex flex-col">
       {/* clip, not hidden: focus in a window partly off the desktop must not scroll it */}
-      <main className="relative isolate flex-1 min-h-0 overflow-clip">
+      <main
+        className={`relative isolate flex-1 min-h-0 overflow-clip ${wallpaper ? 'wallpaper bg-cover bg-center' : ''}`}
+        style={wallpaper ? { backgroundImage: `url("${fileUrl(wallpaper)}")` } : undefined}
+      >
         <DesktopIcons apps={APPS.map(withIcon)} counts={{ bin: files.binned.items.length }} drops={{ bin: dropPlace('bin', files) }} covered={isCovered(0)} onOpen={show} />
         {open.map(({ id, title, icon, size, turn, minimized, maximized }) => (
           <AppWindow
@@ -100,6 +124,7 @@ export default function App() {
         ))}
       </main>
       <Taskbar
+        onRemoveWallpaper={wallpaper ? () => setWallpaper('') : undefined}
         windows={open}
         activeId={activeId}
         onSelect={(id) => (id === activeId ? minimize(id) : show(id))}

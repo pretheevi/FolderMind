@@ -2,7 +2,7 @@
 // and from the computer into a folder to upload them. The elements are marked with data
 // attributes, styled in index.css, so nothing is drawn again while the pointer moves.
 
-import { inProject } from './api';
+import { isLocked, isMovable, takes } from './api';
 
 const BIN = 'bin';
 // a long press on a touch screen opens the menu instead
@@ -43,7 +43,7 @@ window.addEventListener('dragleave', (e) => !e.relatedTarget && !dragged && fini
 // For an element that shows a file or folder
 export function dragItem(entry) {
   return {
-    draggable: canDrag && !entry.item.project_id, // a project changes in its own folder
+    draggable: canDrag && isMovable(entry),
     onDragStart: (e) => {
       e.stopPropagation();
       dragged = entry;
@@ -60,9 +60,9 @@ export function dragItem(entry) {
 }
 
 function accepts(e, place, files) {
-  if (place !== BIN && inProject(place)) return false;
-  if (!dragged) return fromComputer(e) && place !== BIN && !files.progress;
+  if (!dragged) return fromComputer(e) && place !== BIN && !isLocked(place) && !files.progress;
   if (place === BIN) return true;
+  if (!takes(place, dragged)) return false;
   if (idOf(dragged.path) === idOf(place)) return false; // it is there already
   return !place.some((folder) => folder.id === dragged.item.id); // not into itself
 }

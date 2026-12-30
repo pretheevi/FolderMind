@@ -16,7 +16,8 @@ from document.doc_loader import DocLoader
 from document.office_pictures import has_pictures
 from document.sheet_formatter import format_workbook, row_section
 from project import media
-from project.disk import BINARY_DOCUMENTS, MAX_DOCUMENT_BYTES, MAX_READ_BYTES, MEDIA_BYTES, is_searchable, list_files
+from project.disk import (
+    BINARY_DOCUMENTS, CHANGING, MAX_DOCUMENT_BYTES, MAX_READ_BYTES, MEDIA_BYTES, is_searchable, list_files)
 from search import rag
 
 logger = logging.getLogger("uvicorn.error")
@@ -44,13 +45,14 @@ def sync(project_id: UUID) -> bool:
         _set(project_id, "missing", "The folder is not there any more.")
         return False
     try:
-        on_disk = {f"{root.as_posix()}/{name}": (name, details)
-                   for name, details in list_files(root).items()}
+        with CHANGING:
+            on_disk = {f"{root.as_posix()}/{name}": (name, details)
+                       for name, details in list_files(root).items()}
+            pending, changes = _compare(project_id, on_disk)
     except ValueError as error:
         _set(project_id, "failed", str(error))
         return False
 
-    pending, changes = _compare(project_id, on_disk)
     if pending:
         _set(project_id, "indexing")
     chunks = embedded = done = 0
@@ -85,7 +87,7 @@ def _compare(project_id: UUID, on_disk: dict) -> tuple[list[dict], dict]:
         known = {row["disk_path"]: row for row in cur.execute(
             """SELECT id, display_name, disk_path, size_bytes, mtime_ns, content_hash, index_status, media_waiting
                FROM files WHERE project_id = %s;""", (project_id,)).fetchall()}
-        folders = _Folders(cur, project_id)
+        folders = Folders(cur, project_id)
         pending = []
         gone = {path: row for path, row in known.items() if path not in on_disk}
         by_hash = {row["content_hash"]: path for path, row in gone.items() if row["content_hash"]}
@@ -146,7 +148,7 @@ def _compare(project_id: UUID, on_disk: dict) -> tuple[list[dict], dict]:
     return pending, {name: count for name, count in counts.items() if count}
 
 
-class _Folders:
+class Folders:
     """The folders of one project, by their path inside it."""
 
     def __init__(self, cur, project_id: UUID):

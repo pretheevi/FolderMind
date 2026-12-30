@@ -7,6 +7,7 @@ import psycopg
 
 from db.bin import BIN_ID
 from db.database import DATABASE_URL, get_db
+from db.projects import PROJECTS_ID
 from project.disk import BINARY_DOCUMENTS, MAX_READ_BYTES, MEDIA_BYTES
 
 STATEMENTS = [
@@ -180,6 +181,25 @@ STATEMENTS = [
         old_path      text[] NOT NULL,
         deleted_at    timestamptz NOT NULL DEFAULT now(),
         CHECK (num_nonnulls(file_id, folder_id) = 1)
+    )
+    """,
+    # the project that a deleted file was in; its real file goes back there
+    """ALTER TABLE bin_items ADD COLUMN IF NOT EXISTS old_project_id uuid
+       REFERENCES projects(folder_id) ON DELETE SET NULL""",
+    # the folder of all projects; in older versions they were at the top level
+    f"INSERT INTO folders (id, name) VALUES ('{PROJECTS_ID}', 'Projects') ON CONFLICT (id) DO NOTHING",
+    f"UPDATE folders SET parent_id = '{PROJECTS_ID}' WHERE id = project_id AND parent_id IS NULL",
+    # what the Test Runner was told about a test case; the file itself is not changed
+    """
+    CREATE TABLE IF NOT EXISTS test_results (
+        file_id    uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        sheet_name text NOT NULL,
+        row_number int NOT NULL,
+        tc_id      text NOT NULL,
+        status     text NOT NULL,
+        note       text NOT NULL DEFAULT '',
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (file_id, sheet_name, row_number, tc_id)
     )
     """,
 ]

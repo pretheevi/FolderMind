@@ -1,14 +1,17 @@
 """Projects: folders on this computer that are shown and searched where they are.
 
-A project is a folder at the top level, and everything in it carries its project_id.
-The files belong to the user, not to FolderMind: they are read, never changed. Only
-the list of files and their chunks are in the database."""
+A project is a folder in "Projects", a fixed folder like the Bin, and everything in it
+carries its project_id. The files belong to the user, not to FolderMind: they change only
+when the user moves, copies or deletes one in the app, see project/files.py. Only the
+list of files and their chunks are in the database."""
 from uuid import UUID
 
 import psycopg
 from psycopg.rows import DictRow
 
 from db.bin import Bin
+
+PROJECTS_ID = UUID("00000000-0000-0000-0000-0000000c0de5")
 
 PROJECT_SQL = """
     SELECT p.folder_id AS id, d.name, p.root, p.status, p.error, p.revision, p.last_update,
@@ -37,12 +40,21 @@ class Projects:
             PROJECT_SQL.format(where="WHERE p.folder_id = %s"), (project_id,)).fetchone()
 
     def add(self, name: str, root: str) -> UUID:
-        free = Bin(self.db).free_name("folder", name, None)
+        free = Bin(self.db).free_name("folder", name, PROJECTS_ID)
         project_id = self.db.execute(
-            "INSERT INTO folders (name) VALUES (%s) RETURNING id;", (free,)).fetchone()["id"]
+            "INSERT INTO folders (name, parent_id) VALUES (%s, %s) RETURNING id;",
+            (free, PROJECTS_ID)).fetchone()["id"]
         self.db.execute("INSERT INTO projects (folder_id, root) VALUES (%s, %s);", (project_id, root))
         self.db.execute("UPDATE folders SET project_id = id WHERE id = %s;", (project_id,))
         return project_id
+
+    def relocate(self, project_id: UUID, root: str) -> None:
+        """The same files are in another folder now, so nothing has to be read again."""
+        self.db.execute(
+            """UPDATE files f SET disk_path = %s || substr(f.disk_path, length(p.root) + 1)
+               FROM projects p WHERE p.folder_id = %s AND f.project_id = p.folder_id;""", (root, project_id))
+        self.db.execute("UPDATE projects SET root = %s, revision = revision + 1 WHERE folder_id = %s;",
+                        (root, project_id))
 
     def cut_outs(self, project_id: UUID) -> list[str]:
         """Pictures that FolderMind made from the project's files, in storage/."""
@@ -51,14 +63,16 @@ class Projects:
                WHERE f.project_id = %s AND p.disk_path IS NOT NULL;""", (project_id,)).fetchall()]
 
     def forget(self, project_id: UUID) -> bool:
-        """Removes a project from FolderMind. Its files on disk stay as they are."""
+        """Removes a project from FolderMind. Its files on disk stay as they are. Those
+        in the Bin have no folder to go back to, so they would go to the top level."""
+        self.db.execute("UPDATE bin_items SET old_path = '{}' WHERE old_project_id = %s;", (project_id,))
         return self.db.execute(
             """DELETE FROM folders WHERE id = %s
                AND id IN (SELECT folder_id FROM projects) RETURNING id;""",
             (project_id,)).fetchone() is not None
 
     def holds(self, folder_id: UUID | None) -> bool:
-        """Whether this folder is a project, or inside one."""
+        """Whether this folder is a project, inside one, or the folder of all projects."""
         return self.db.execute(
-            "SELECT 1 FROM folders WHERE id = %s AND project_id IS NOT NULL;", (folder_id,)
+            "SELECT 1 FROM folders WHERE id = %s AND (project_id IS NOT NULL OR id = %s);", (folder_id, PROJECTS_ID)
         ).fetchone() is not None

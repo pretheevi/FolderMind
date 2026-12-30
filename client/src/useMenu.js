@@ -29,8 +29,8 @@ export function useMenu() {
       type,
       item,
       path,
-      x: Math.max(8, Math.min(px, window.innerWidth - 200)),
-      y: Math.max(8, Math.min(py, window.innerHeight - 230)),
+      x: Math.max(8, Math.min(px, window.innerWidth - 216)),
+      y: Math.max(8, Math.min(py, window.innerHeight - 350)),
     });
   };
   return [menu, openMenu];

@@ -1,15 +1,20 @@
+import io
 import os
 import tempfile
+import zipfile
 from unittest.mock import patch
 from uuid import uuid4
 
+import openpyxl
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 import main
 import mcp_server
 from db.bin import BIN_ID
 from db.database import get_db
 from db.migrate import STATEMENTS
+from db.projects import PROJECTS_ID
 from search import rag, retrieval, row_count, row_query
 from tests.support import DatabaseTest
 
@@ -45,7 +50,7 @@ class BinApi(DatabaseTest):
 
     def names(self, folder=None):
         items = self.call("GET", f"/items?folder_id={folder}" if folder else "/items")
-        return [f["name"] for f in items["folders"]] + [f["display_name"] for f in items["files"]]
+        return [f["name"] for f in items["folders"] if f["id"] != str(PROJECTS_ID)] + [f["display_name"] for f in items["files"]]
 
     def binned(self):
         return {i["name"]: i["old_path"] for i in self.call("GET", "/bin")}
@@ -74,6 +79,82 @@ class BinApi(DatabaseTest):
         self.call("POST", f"/bin/{work}/restore")
         self.assertEqual((self.names(), self.names(work), self.names(notes)),
                          (["Work"], ["Notes"], ["a.txt"]))
+
+    def test_results_are_saved_and_exported_without_changing_the_file(self):
+        file_id, path = self.stored("cases.xlsx", self.folder("Work"))
+        book = openpyxl.Workbook()
+        book.active.title = "Cases"
+        book.active.append(["TC_ID", "Test Cases", "Actual Result - Status", "AutomationStatus"])
+        book.active.append(["T-1", "Log in", "Not Executed", "NA"])
+        book.save(path)
+        sheet = self.cur.execute(
+            """INSERT INTO sheets (file_id, name, position, header_rows, columns)
+               VALUES (%s, 'Cases', 1, '{1}', %s) RETURNING id;""",
+            (file_id, ["TC_ID", "Test Cases", "Actual Result - Status", "AutomationStatus"])).fetchone()["id"]
+        self.cur.execute("INSERT INTO sheet_rows (sheet_id, row_number, data) VALUES (%s, 2, %s);",
+                         (sheet, Jsonb({"TC_ID": "T-1", "Test Cases": "Log in"})))
+
+        [run] = self.call("GET", "/test-runs")
+        self.assertEqual((run["sheet"], run["folder_path"]), ("Cases", "/Work"))
+        saved = self.client.put(f"/api/test-runs/{file_id}/sheets/1/rows/2", json={"status": "FAIL", "note": "=1+1"})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        [case] = self.call("GET", f"/test-runs/{file_id}/sheets/1")["cases"]
+        self.assertEqual((case["title"], case["status"], case["note"]), ("Log in", "FAIL", "=1+1"))
+
+        reply = self.client.get(f"/api/test-runs/{file_id}/export")
+        self.assertIn("cases-results.xlsx", reply.headers["content-disposition"])
+        filled = openpyxl.load_workbook(io.BytesIO(reply.content))["Cases"]
+        self.assertEqual([c.value for c in filled[2]], ["T-1", "Log in", "FAIL", "NA", "=1+1"])
+        self.assertEqual(filled["E2"].data_type, "s")
+        self.assertEqual(openpyxl.load_workbook(path)["Cases"]["C2"].value, "Not Executed")
+
+    def test_every_row_of_any_sheet_can_be_run(self):
+        file_id, path = self.stored("list.xlsx")
+        book = openpyxl.Workbook()
+        book.active.title = "List"
+        book.active.append(["Name", "Owner"])
+        book.active.append(["Login", "QE"])
+        book.save(path)
+        sheet = self.cur.execute(
+            """INSERT INTO sheets (file_id, name, position, header_rows, columns)
+               VALUES (%s, 'List', 1, '{1}', %s) RETURNING id;""", (file_id, ["Name", "Owner"])).fetchone()["id"]
+        self.cur.execute("INSERT INTO sheet_rows (sheet_id, row_number, data) VALUES (%s, 2, %s);",
+                         (sheet, Jsonb({"Name": "Login", "Owner": "QE"})))
+        self.assertFalse(self.call("GET", "/test-runs")[0]["has_ids"])
+        [case] = self.call("GET", f"/test-runs/{file_id}/sheets/1")["cases"]
+        self.assertEqual((case["id"], case["title"], case["fields"][1]),
+                         ("Row 2", "Login", {"name": "Owner", "text": "QE"}))
+        self.client.put(f"/api/test-runs/{file_id}/sheets/1/rows/2", json={"status": "PASS"})
+        filled = openpyxl.load_workbook(io.BytesIO(self.client.get(f"/api/test-runs/{file_id}/export").content))
+        self.assertEqual([c.value for c in filled["List"][2]], ["Login", "QE", "PASS"])
+
+    def test_videos_are_listed_with_their_folder(self):
+        work = self.folder("Work")
+        self.stored("clip.mp4", work)
+        self.stored("top.webm")
+        self.stored("a.txt", work)
+        gone = self.folder("Old")
+        self.stored("old.mkv", gone)
+        self.call("DELETE", f"/folders/{gone}")
+        self.assertEqual([(v["display_name"], v["folder_path"]) for v in self.call("GET", "/files/videos")],
+                         [("clip.mp4", "/Work"), ("top.webm", "/")])
+
+    def test_a_folder_downloads_as_a_zip(self):
+        work = self.folder("Work")
+        notes = self.folder("Notes", work)
+        self.folder("Empty", work)
+        self.stored("a.txt", notes)
+        self.stored("a.txt", notes)
+        self.stored("..", work)
+        reply = self.client.get(f"/api/folders/{work}/download")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertIn("Work.zip", reply.headers["content-disposition"])
+        with zipfile.ZipFile(io.BytesIO(reply.content)) as archive:
+            self.assertEqual(set(archive.namelist()), {
+                "Work/", "Work/Empty/", "Work/Notes/", "Work/_",
+                "Work/Notes/a.txt", "Work/Notes/a (2).txt"})
+        self.call("DELETE", f"/folders/{work}")
+        self.call("GET", f"/folders/{work}/download", status=409)
 
     def test_nothing_finds_what_is_in_the_bin(self):
         work = self.folder("Work")

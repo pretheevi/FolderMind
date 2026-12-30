@@ -228,14 +228,19 @@ export function useFiles(onChange) {
     deleteForGood(`/bin/${item.id}`, `Delete "${item.name}"${item.type === 'folder' ? ' and everything in it' : ''} permanently?`);
   const emptyBin = () => deleteForGood('/bin', `Permanently delete everything in the Bin (${binned.items.length})?`);
 
-  const openProject = async () => {
+  const addProject = async () => {
     const path = window.prompt(
-      'Full path of a project folder on this computer:\n(it stays where it is, and FolderMind follows its changes)',
+      "Full path of a project folder on this computer:\n(it is copied into FolderMind's projects folder, with its Git history)",
     )?.trim();
     if (!path) return;
+    setProgress('Copying the project…');
     await run(async () => {
-      const { name } = await api('/projects', { method: 'POST', body: { path } });
-      setDone(`Opened the project "${name}"`);
+      try {
+        const { name, root } = await api('/projects', { method: 'POST', body: { path } });
+        setDone(`Added the project "${name}", in ${root}`);
+      } finally {
+        setProgress('');
+      }
     });
   };
   const refreshProject = (item) => run(() => api(`/projects/${item.id}/refresh`, { method: 'POST' }));
@@ -249,12 +254,12 @@ export function useFiles(onChange) {
   };
   // the state of the project that a list of folders is in, or ''
   const projectState = (path) => {
-    const project = projects.find((p) => p.id === path[0]?.project_id);
+    const project = projects.find((p) => p.id === path.find((folder) => folder.project_id)?.project_id);
     return project ? describeProject(project) : '';
   };
 
   return {
-    openProject, refreshProject, removeProject, projectState,
+    addProject, refreshProject, removeProject, projectState,
     listings, binned, clipboard, setClipboard, progress, done, load, reload, watch,
     createFolder, upload, rename, remove, move, paste, copyPath, restore, deleteBinned, emptyBin,
   };

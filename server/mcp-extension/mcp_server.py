@@ -216,7 +216,7 @@ def list_projects() -> str:
     """List the project folders FolderMind follows: their folder on disk, how many files
     they have and whether all changes are searchable yet (waiting is 0). media_waiting counts pictures,
     recordings, videos and documents with pictures that are still to be read. Search one with
-    folder_path="/<name>". Files are edited in the folder on disk, not here."""
+    folder_path="/Projects/<name>", or all with "/Projects". Files are edited in the folder on disk, not here."""
     with db_session() as cur:
         projects = Projects(cur).all()
     return json.dumps([

@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from db.bin import Bin
 from db.database import DB, get_db
+from project import files as project_files
+from routes.projects import changing_files
 
 router = APIRouter()
 
@@ -30,10 +32,13 @@ def list_bin(db: DB = Depends(get_db)):
 
 @router.post("/{item_id}/restore")
 def restore_item(item_id: UUID, db: DB = Depends(get_db)):
-    restored = Bin(db).restore(item_id)
-    if not restored:
-        raise HTTPException(status_code=404, detail="Not in the Bin")
-    return restored
+    with changing_files(db) as changes:
+        item = Bin(db).take(item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Not in the Bin")
+        if item["old_project_id"]:
+            return project_files.restore(db, changes, item)
+        return Bin(db).restore(item_id)
 
 
 # `not_deleted` names files that another program holds open; they stay in the Bin

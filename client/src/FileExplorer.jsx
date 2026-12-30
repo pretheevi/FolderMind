@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatDate, formatSize, inProject, isProject, nameOf } from './api';
+import { formatDate, formatSize, inProject, isLocked, isProject, isProjects, nameOf, takes } from './api';
 import BinList from './BinList';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
@@ -111,7 +111,7 @@ export default function FileExplorer({ files, onOpenFile }) {
       key={item.id}
       name={nameOf(item)}
       title={type === 'file' ? `${nameOf(item)} · ${formatSize(item.size_bytes)} · ${formatDate(item.created_at)}` : nameOf(item)}
-      icon={type === 'folder' ? <Icon name={isProject(item) ? 'project' : isEmpty(item.id) ? 'folderEmpty' : 'folderOpen'} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
+      icon={type === 'folder' ? <Icon name={isProject(item) || isProjects(item) ? 'project' : isEmpty(item.id) ? 'folderEmpty' : 'folderOpen'} size={48} /> : <FileIcon name={nameOf(item)} size={48} />}
       note={STATUS[item.index_status]}
       selected={selectedId === item.id}
       faded={clipboard?.action === 'cut' && clipboard.item.id === item.id}
@@ -128,7 +128,8 @@ export default function FileExplorer({ files, onOpenFile }) {
     />
   );
 
-  const locked = inProject(path); // a project changes in its own folder
+  const locked = isLocked(path);
+  const canPaste = clipboard && takes(path, clipboard);
   const count = place.bin ? files.binned.items.length : listing ? listing.folders.length + listing.files.length : 0;
   const crumb = 'px-1.5 h-full max-w-48 truncate hover:bg-[var(--hover)] cursor-pointer';
 
@@ -162,11 +163,11 @@ export default function FileExplorer({ files, onOpenFile }) {
           </button>
         ) : (
           <>
-            {clipboard && !locked && <IconButton icon="paste" label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
+            {canPaste && <IconButton icon="paste" label={`Paste "${nameOf(clipboard.item)}" here`} onClick={actions.paste} />}
             <IconButton icon="folderNew" label="New folder" disabled={locked} onClick={actions.newFolder} />
             <IconButton icon="upload" label="Upload files" disabled={locked || !!files.progress} onClick={actions.uploadFiles} />
             <IconButton icon="folderUp" label="Upload folder" disabled={locked || !!files.progress} onClick={actions.uploadFolder} />
-            {!path.length && <IconButton icon="project" label="Open a project folder" onClick={files.openProject} />}
+            {(!path.length || isProjects(path.at(-1))) && <IconButton icon="project" label="Add a project" disabled={!!files.progress} onClick={files.addProject} />}
           </>
         )}
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />
@@ -174,7 +175,7 @@ export default function FileExplorer({ files, onOpenFile }) {
 
       <div
         onClick={() => setSelectedId(null)}
-        onContextMenu={place.bin || locked ? undefined : openMenu}
+        onContextMenu={place.bin || (inProject(path) && !canPaste) ? undefined : openMenu}
         {...dropPlace(place.bin ? 'bin' : path, files)}
         className="sunken flex-1 min-h-0 mx-1 overflow-y-auto p-2"
       >
@@ -203,7 +204,7 @@ export default function FileExplorer({ files, onOpenFile }) {
                 />
               )}
             </ul>
-            {!count && path.length > 0 && <Message>This folder is empty.{!locked && ' Right-click to add something.'}</Message>}
+            {!count && path.length > 0 && <Message>{isProjects(path.at(-1)) ? 'No projects yet.' : 'This folder is empty.'}{!inProject(path) && ' Right-click to add something.'}</Message>}
           </>
         )}
       </div>
@@ -212,7 +213,7 @@ export default function FileExplorer({ files, onOpenFile }) {
         {files.progress || files.done || files.projectState(place.bin ? [] : path) || `${count} ${count === 1 ? 'item' : 'items'}`}
       </p>
       <UploadInputs fileInput={fileInput} folderInput={folderInput} onPick={(picked) => files.upload(picked, path)} />
-      <ItemMenu menu={menu} files={files} on={actions} />
+      <ItemMenu menu={menu} files={files} on={actions} path={path} />
     </div>
   );
 }

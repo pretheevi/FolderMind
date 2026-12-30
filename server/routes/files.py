@@ -14,8 +14,11 @@ from document.doc_validator import DocumentValidator
 from document.sheet_formatter import format_workbook, row_section
 from db.bin import Bin
 from db.file_folder_query import FileFolderHandler
+from db.projects import Projects
 from routes.bin import refuse_if_in_bin
-from routes.projects import refuse_if_in_project
+from project import files as project_files
+from project.files import storage_path
+from routes.projects import changing_files, refuse_if_in_project, refuse_projects_folder
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
@@ -63,10 +66,6 @@ def get_own_file(file_id: UUID, db: DB):
 def refuse_target(db: DB, folder_id: UUID | None) -> None:
     refuse_if_in_bin(db, folder_id)
     refuse_if_in_project(db, folder_id)
-
-
-def storage_path(file_id: UUID, filename: str) -> str:
-    return f"storage/{file_id}{os.path.splitext(filename)[1]}"
 
 
 def remove_from_disk(path: str) -> None:
@@ -182,6 +181,12 @@ def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...),
 
 
 
+# Every video, for the Video Player
+@router.get("/videos")
+def list_videos(db: DB = Depends(get_db)):
+    return [f for f in FileFolderHandler(db).files_with_paths() if is_video(f["disk_path"])]
+
+
 # What the indexer sees in each sheet of an Excel file, and what looks messy
 @router.get("/{file_id}/sheet-report")
 def get_sheet_report(file_id: UUID, db: DB = Depends(get_db)):
@@ -270,18 +275,25 @@ def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/move")
 def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
-    get_own_file(file_id, db)
-    refuse_target(db, body.target_folder_id)
-    row = FileFolderHandler(db).move_file(file_id, body.target_folder_id)
-    return require_row(row, "File")
+    refuse_if_in_bin(db, body.target_folder_id)
+    refuse_projects_folder(body.target_folder_id)
+    with changing_files(db) as changes:
+        file = get_live_file(file_id, db)
+        if file["project_id"] or Projects(db).holds(body.target_folder_id):  # a real file moves too
+            return project_files.move(db, changes, file, body.target_folder_id)
+        return FileFolderHandler(db).move_file(file_id, body.target_folder_id)
 
 
 # 6. Copy a file (duplicates DB row + disk file + existing vector chunks)
 @router.post("/{file_id}/copy")
 def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     handler = FileFolderHandler(db)
+    refuse_if_in_bin(db, body.target_folder_id)
+    refuse_projects_folder(body.target_folder_id)
+    if Projects(db).holds(body.target_folder_id):
+        with changing_files(db) as changes:
+            return project_files.copy(db, changes, get_live_file(file_id, db), body.target_folder_id)
     original = get_live_file(file_id, db)
-    refuse_target(db, body.target_folder_id)
 
     new_id = uuid4()
     file_extension = os.path.splitext(original["disk_path"])[1]
@@ -298,8 +310,13 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     return new_file
 
 
-# Move a file to the Bin. DELETE /bin/{id} deletes it for good.
+# Move a file to the Bin, also a real one from a project. DELETE /bin/{id} deletes it for good.
 @router.delete("/{file_id}")
 def delete_file(file_id: UUID, db: DB = Depends(get_db)):
-    Bin(db).put_file(get_own_file(file_id, db))
+    with changing_files(db) as changes:
+        file = get_live_file(file_id, db)
+        if file["project_id"]:
+            project_files.put_in_bin(db, changes, file)
+        else:
+            Bin(db).put_file(file)
     return {"status": "in the bin", "id": file_id}

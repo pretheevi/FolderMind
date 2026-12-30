@@ -17,10 +17,22 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
 }
 
 export const fileUrl = (fileId) => `${API_URL}/files/${fileId}/content`;
+export const folderZipUrl = (folderId) => `${API_URL}/folders/${folderId}/download`;
+export const isVideo = (name) => /\.(mp4|m4v|mov|webm|mkv)$/i.test(name);
+export const isImage = (name) => /\.(png|jpe?g|webp|gif)$/i.test(name);
+export const testExportUrl = (fileId) => `${API_URL}/test-runs/${fileId}/export`;
 export const pictureUrl = (picture) => `${API_URL}/files/${picture.file_id}/pictures/${picture.picture_id}`;
 export const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}` : '/items');
 export const inProject = (path) => path.some((folder) => folder.project_id);
 export const isProject = (item) => !!item.project_id && item.project_id === item.id;
+// The fixed folder that holds all projects, see db/projects.py
+export const isProjects = (item) => item?.id === '00000000-0000-0000-0000-0000000c0de5';
+// Where no folders can be made and nothing uploaded
+export const isLocked = (path) => inProject(path) || isProjects(path.at(-1));
+// Whether a file or folder can be moved or copied to a place. Projects take only files.
+export const takes = (path, { type }) => !isLocked(path) || (type === 'file' && inProject(path));
+// Whether an item can be moved or deleted. In projects only files can.
+export const isMovable = ({ type, item }) => (type === 'file' || !item.project_id) && !isProjects(item);
 export const nameOf = (item) => item.name ?? item.display_name;
 
 export function formatSize(bytes) {

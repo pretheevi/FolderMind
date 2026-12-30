@@ -25,7 +25,7 @@ function Choice({ title, name, options }) {
 
 // The button in the taskbar that changes the style and colours of the app. A click
 // anywhere else, or Escape, closes its panel.
-export default function ThemeMenu() {
+export default function ThemeMenu({ onRemoveWallpaper }) {
   return (
     <>
       <button type="button" popoverTarget="theme-menu" title="Change the theme" className="btn h-7 shrink-0 px-2 flex items-center gap-2 text-sm cursor-pointer">
@@ -36,6 +36,9 @@ export default function ThemeMenu() {
         <div className="p-3 grid gap-3">
           <Choice title="Style" name="style" options={STYLES} />
           <Choice title="Colours" name="mode" options={MODES} />
+          {onRemoveWallpaper && (
+            <button type="button" onClick={onRemoveWallpaper} className="btn h-7 px-2.5 text-sm cursor-pointer">Remove wallpaper</button>
+          )}
         </div>
       </div>
     </>

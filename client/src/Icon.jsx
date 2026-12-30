@@ -1,6 +1,6 @@
 import {
-  ArrowLeft, ArrowUp, CircleX, ClipboardPaste, Copy, File, FileCode, FileImage, FileMusic, FilePlay, FileSpreadsheet, FileText, Folder,
-  FolderCode, FolderOpen, FolderPlus, FolderSearch, FolderUp, Globe, Link, Minimize2, Minus, Monitor, Palette, Pencil,
+  ArrowLeft, ArrowUp, CircleX, Clapperboard, ClipboardPaste, Copy, Download, File, FileCode, FileImage, FileMusic, FilePlay, FileSpreadsheet, FileText, Folder,
+  FolderCode, FolderOpen, FolderPlus, FolderSearch, FolderUp, Globe, Link, ListChecks, Minimize2, Minus, Monitor, Palette, Pencil,
   RefreshCw, Scissors, Search, Square, Trash2, Undo2, Upload,
 } from 'lucide-react';
 import PixelIcon from './PixelIcon';
@@ -9,6 +9,7 @@ import book from './icons/book.png';
 import computer from './icons/computer.png';
 import copy from './icons/copy.png';
 import cut from './icons/cut.png';
+import film from './icons/film.png';
 import folder from './icons/folder.png';
 import folderNew from './icons/folder-new.png';
 import folderPink from './icons/folder-pink.png';
@@ -40,7 +41,7 @@ import glassSheet from './icons/modern/spreadsheet.png';
 // in PixelIcon.jsx.
 const RETRO = {
   brand: heart, rag: workspace, files: folderPink, computer, theme: palette,
-  bin: recycleBin, binFull: recycleBin,
+  bin: recycleBin, binFull: recycleBin, player: film, tests: textEditor,
   folder, folderOpen: folderPink, folderEmpty: folderPink, folderNew, project: github,
   copy, cut, paste, rename: note,
   pdf: book, sheet: sheetFile, text: textFile, markdown: textEditor, web: webFile, code: script, image: imageFile, audio: page, video: page, other: page,
@@ -60,7 +61,7 @@ const SMALL = {
   folder: Folder, folderOpen: FolderOpen, folderEmpty: Folder, folderNew: FolderPlus, project: FolderCode,
   copy: Copy, cut: Scissors, paste: ClipboardPaste, rename: Pencil,
   pdf: FileText, sheet: FileSpreadsheet, text: FileText, markdown: FileText, web: Globe, code: FileCode, image: FileImage, audio: FileMusic, video: FilePlay, other: File,
-  search: Search, upload: Upload, folderUp: FolderUp, refresh: RefreshCw, restore: Undo2, empty: CircleX,
+  search: Search, upload: Upload, download: Download, player: Clapperboard, tests: ListChecks, folderUp: FolderUp, refresh: RefreshCw, restore: Undo2, empty: CircleX,
   minimize: Minus, maximize: Square, unmaximize: Minimize2, back: ArrowLeft, up: ArrowUp, link: Link,
 };
 const FILLED = ['folder', 'folderEmpty'];

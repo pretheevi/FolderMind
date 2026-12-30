@@ -3,11 +3,19 @@ import fnmatch
 import os
 import stat
 import subprocess
+import threading
 from pathlib import Path
 
 from document.audio import AUDIO_TYPES
 from document.picture import PICTURE_TYPES
 from document.video import VIDEO_TYPES
+
+# Where projects added in the app are kept. FolderMind's own Git ignores it, so each
+# project has its own version control.
+PROJECTS_DIR = Path(__file__).resolve().parents[2] / "projects"
+# Held while files are moved in the app, and while sync.py compares a folder with the
+# database, so that neither sees half of the other's work.
+CHANGING = threading.Lock()
 
 MAX_FILES = 5000
 MAX_TEXT_BYTES = 500_000
@@ -48,21 +56,42 @@ def is_secret(name: str) -> bool:
     return _matches(name, SECRET_FILES) and not _matches(name, EXAMPLE_FILES)
 
 
+def _git(root: Path, *arguments: str) -> bytes | None:
+    """What Git answers, or None when it is not installed, says no or refuses."""
+    # a cloned folder can name a program for Git to run here; that is switched off
+    command = ["git", "-c", "core.fsmonitor=false", "-C", str(root), *arguments]
+    try:
+        return subprocess.run(command, capture_output=True, timeout=60, check=True,
+                              env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _ignored(root: Path, name: str) -> bool:
+    return _git(root, "check-ignore", "-q", "--", name) is not None
+
+
+def _uses_git(root: Path) -> bool:
+    """Whether .gitignore files apply to this folder. They do not when it is in someone
+    else's repository that ignores all of it, as FolderMind's does with projects/."""
+    if (root / ".git").exists():
+        return True
+    return any((folder / ".git").exists() for folder in root.parents) and not _ignored(root, ".")
+
+
 def _from_git(root: Path) -> list[str] | None:
     """The files Git tracks or would track, so .gitignore is followed exactly. None
     when this is not a Git folder, or Git is not installed or refuses to read it."""
-    if not any((folder / ".git").exists() for folder in (root, *root.parents)):
+    if not _uses_git(root):
         return None
-    # a cloned folder can name a program for Git to run here; that is switched off
-    command = ["git", "-c", "core.fsmonitor=false", "-C", str(root), "ls-files", "-z",
-               "--cached", "--others", "--exclude-standard"]
-    try:
-        reply = subprocess.run(command, capture_output=True, timeout=60, check=True,
-                               env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return [name for name in reply.stdout.decode("utf-8", "replace").split("\0") if name]
+    reply = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return None if reply is None else [name for name in reply.decode("utf-8", "replace").split("\0") if name]
+
+
+def is_listed(root: Path, name: str) -> bool:
+    """Whether `list_files` would show a new file with this path inside the project."""
+    return not is_secret(name.split("/")[-1]) and not (_uses_git(root) and _ignored(root, name))
 
 
 def _from_folders(root: Path) -> list[str]:

@@ -53,9 +53,18 @@ text file too.
 
 ### Project folders
 
-A project is a folder on your computer, such as a cloned repository, that FolderMind
-shows and searches **where it is**. Nothing is copied to `storage/`. When a file in it
-changes, by an editor, Git or an AI assistant, the app and search follow in a few seconds.
+A project is a folder, such as a cloned repository, that FolderMind shows and searches as it
+is on disk. All projects are in **Projects**, a fixed folder in the app that, like the Bin,
+cannot be renamed, moved or deleted. On disk they are in `projects/`, next to `server/`.
+When a file in a project changes, by an editor, Git or an AI assistant, the app and search
+follow in a few seconds.
+
+- **Adding a project copies it** into `projects/`, with its Git history. The original stays as it
+  was, so work in the copy from then on. `node_modules` and Python environments are not
+  copied; install them again. A folder that is in `projects/` already, such as one you cloned
+  there, is used as it is. A project that an older version opened
+  elsewhere stays there until you add it again by its path, and nothing is read again then.
+- **Each project has its own version control.** FolderMind's own Git ignores `projects/`.
 
 - **Only changed text is embedded.** A file is read again when its size or time
   changed, and indexed again when its contents changed. Code is split at its functions
@@ -69,8 +78,11 @@ changes, by an editor, Git or an AI assistant, the app and search follow in a fe
   This goes on after a restart; a file that was half read starts again.
 - **A file being read stays free.** A temporary copy is read, so you or Git can change, move
   or delete the original meanwhile.
-- **FolderMind never changes the files.** In the app a project can be opened, searched
-  and copied from, but not edited. Removing it from FolderMind leaves the folder as it is.
+- **Files change only when you ask.** In the app you can cut, copy, paste, drag and delete single
+  files of a project, and that happens to the real files. A deleted one waits in the Bin and
+  can be restored to its place. Nothing is ever replaced: a second file with the same name is
+  refused or gets another name. Files cannot be edited or renamed here, and folders of a
+  project cannot be changed. Removing a project from FolderMind leaves its folder on disk.
 - **Left out:** `.git`, `node_modules`, Python environments, everything in `.gitignore`,
   and files that usually hold secrets, such as `.env`, `*.pem` and `*.key`. A password
   written in ordinary code is not left out.
@@ -171,7 +183,7 @@ a recording, by how it looks, and by the text on screen, as in a picture.
 | `main.py`, `mcp_server.py` | What you start: the API and the MCP server |
 | `routes/` | API endpoints |
 | `document/` | Reading, checking, cleaning and chunking files, and masking secrets |
-| `project/` | Listing a project folder, finding what changed, watching it, and reading its media |
+| `project/` | Listing a project folder, finding what changed, watching it, reading its media, and moving its files |
 | `search/` | Indexing, search, reranking, counting and row queries |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
@@ -271,7 +283,9 @@ same server.
 | `POST /folders/` | Create a folder |
 | `PATCH /folders/{id}/rename`, `/move` | Rename or move a folder |
 | `DELETE /folders/{id}` | Move a folder and everything in it to the Bin |
+| `GET /files/videos` | Every video, with the path of its folder |
 | `POST /files/upload` | Upload a file (`file`, optional `folder_id`) |
+| `GET /folders/{id}/download` | Download a folder and everything in it as a zip file |
 | `PATCH /files/{id}/rename`, `/move` | Rename or move a file |
 | `POST /files/{id}/copy` | Copy a file with its chunks and rows |
 | `DELETE /files/{id}` | Move a file to the Bin |
@@ -285,12 +299,23 @@ same server.
 | Method and path | Does |
 |---|---|
 | `GET /projects` | All projects, their state, how much the last update embedded and how many pictures, recordings and such are still to be read (`media_waiting`) |
-| `POST /projects` | Open a folder: `{"path": "C:/code/my-app"}` |
+| `POST /projects` | Add a folder, which is copied into `projects/`: `{"path": "C:/code/my-app"}` |
 | `POST /projects/{id}/refresh` | Look for changes now |
 | `DELETE /projects/{id}` | Remove it from FolderMind; the folder on disk stays |
 
-Changing, moving or deleting anything inside a project gives a 409. A search result
-from a project has the real path in `disk_path`, so an assistant can edit that file.
+Projects are at `/Projects/<name>`. Files in them can be moved, copied and deleted with the
+endpoints for files, which change the real files. Renaming a file, uploading, and any change to
+a folder inside a project give a 409. A search result from a project has the real path in
+`disk_path`, so an assistant can edit that file.
+
+### Test runs
+
+| Method and path | Does |
+|---|---|
+| `GET /test-runs` | Excel sheets that have rows |
+| `GET /test-runs/{file_id}/sheets/{position}` | The cases and their results |
+| `PUT /test-runs/{file_id}/sheets/{position}/rows/{row}` | Save a result: `status`, `note` |
+| `GET /test-runs/{file_id}/export` | A copy of the file with the results |
 
 ### Preview
 
@@ -429,7 +454,7 @@ The next round, with other words and without the text already seen:
 
 ## The app
 
-The app looks like a desktop with three apps. Double-click an icon to open one. Minimize
+The app looks like a desktop with five apps. Double-click an icon to open one. Minimize
 it to the taskbar and it comes back as you left it; closing it starts it afresh.
 The first two open at full size. Drag a title bar to move a window, drag an edge or corner to
 resize it, and double-click the title bar for full size and back.
@@ -437,6 +462,14 @@ resize it, and double-click the title bar for full size and back.
 - **FolderMind RAG:** the folder tree, open files and search, side by side.
 - **File Explorer:** one folder at a time with big icons, an address bar and the Bin.
   Double-click a file to open it in FolderMind RAG.
+- **Test Runner:** the rows of any Excel sheet, one at a time, also opened from the file's menu. Mark each one
+  Pass, Fail or NA with a note, and download a copy of the file with the results filled in.
+  The uploaded file is not changed; the copy may lose drawings that Excel shapes hold.
+- **Wallpaper:** an image file's menu has **Set as wallpaper**. Remove it there or under
+  **Theme**.
+- **Video Player:** every video in one list, wherever it is, with a player and the
+  transcript on its right. The video list and the captions can each be closed or
+  dragged wider. A video file's menu has **Open with Video Player**.
 - **Bin:** deleted files, with buttons to restore them, delete them for good or empty
   the Bin. Its icon shows how many there are.
 
@@ -448,9 +481,10 @@ After a refresh, the desktop comes back as you left it: windows and their places
 and open folders. The browser saves only ids and sizes for this, not file names, contents or
 searches, so you ask a question again after a refresh. Closing an app forgets its state.
 
-- **Files and folders:** upload (files or folders), new folder, rename, cut, copy,
-  paste, delete and copy path, in both apps. The folder tree also has a name filter.
-- **Projects:** the "Open a project folder" button opens a project folder by its path. The status
+- **Files and folders:** upload (files or folders), download (a folder as a zip), new
+  folder, rename, cut, copy, paste, delete and copy path, in both apps. The folder tree also has a name filter.
+- **Projects:** the "Add a project" button copies a project into the fixed Projects folder by
+  its path. Its files can be cut, copied, pasted, dragged and deleted. The status
   line shows whether it is up to date, and an open file follows its changes on disk.
 - **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
   over a taskbar button to bring that window up. Drop files or folders from your
@@ -708,7 +742,7 @@ chance alone can move a number by up to 5 points:
 ### Cons
 
 - **No login or permissions.** Anyone who can reach the server can read, change
-  and delete everything, and open any folder of the computer it runs on as a project.
+  and delete everything, and add any folder of the computer it runs on as a project.
   Run it only on your own machine; it answers only to `localhost` and `127.0.0.1`.
 - **Secrets are only partly hidden.** Search, count, row, reading and cleaned-preview
   responses mask labelled secrets. The original file, the database and the
@@ -754,7 +788,7 @@ Pictures uploaded as single files, and those in PDF, Word and Excel files, are d
 
 ### Later: work on projects in the app
 
-Project folders can be opened and searched
+Projects can be searched, and their files moved, copied and deleted,
 today, but not edited. The steps, in order:
 
 1. A Projects app on the desktop, with a code viewer and editor. Saving writes to the

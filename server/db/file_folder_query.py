@@ -6,6 +6,7 @@ import psycopg
 from psycopg.rows import DictRow
 
 from db.bin import BIN_ID
+from db.projects import PROJECTS_ID
 
 
 class FileFolderHandler:
@@ -25,8 +26,9 @@ class FileFolderHandler:
     def list_items(self, folder_id: UUID | None) -> dict[str, list[DictRow]]:
         folders = self.db.execute(
             """SELECT * FROM folders
-               WHERE parent_id IS NOT DISTINCT FROM %s AND id <> %s ORDER BY name;""",
-            (folder_id, BIN_ID),
+               WHERE parent_id IS NOT DISTINCT FROM %s AND id <> %s
+               ORDER BY id <> %s, name;""",  # the fixed folder first
+            (folder_id, BIN_ID, PROJECTS_ID),
         ).fetchall()
         files = self.db.execute(
             "SELECT * FROM files WHERE folder_id IS NOT DISTINCT FROM %s ORDER BY display_name;",
@@ -178,6 +180,43 @@ class FileFolderHandler:
             self.db.execute(
                 "UPDATE document_chunks SET picture_id = %(copy)s "
                 "WHERE file_id = %(new)s AND picture_id = %(picture)s;", both)
+
+    def files_with_paths(self) -> list[DictRow]:
+        """Every file that is not in the Bin, with the path of its folder."""
+        return self.db.execute(
+            """
+            WITH RECURSIVE tree AS (
+                SELECT id, '/' || name AS path FROM folders WHERE parent_id IS NULL AND id <> %s
+                UNION ALL
+                SELECT f.id, t.path || '/' || f.name FROM folders f JOIN tree t ON f.parent_id = t.id
+            )
+            SELECT files.*, COALESCE(tree.path, '/') AS folder_path
+            FROM files LEFT JOIN tree ON tree.id = files.folder_id
+            WHERE files.folder_id IS NULL OR tree.id IS NOT NULL
+            ORDER BY files.display_name, folder_path;
+            """,
+            (BIN_ID,),
+        ).fetchall()
+
+    def folder_contents(self, folder_id: UUID) -> list[DictRow]:
+        """Everything inside a folder: each folder as `parts`, each file with its
+        `disk_path` too. `parts` are the names below the folder, and folders come first."""
+        return self.db.execute(
+            """
+            WITH RECURSIVE inside AS (
+                SELECT id, ARRAY[]::text[] AS parts FROM folders WHERE id = %s
+                UNION ALL
+                SELECT f.id, i.parts || f.name::text
+                FROM folders f JOIN inside i ON f.parent_id = i.id
+            )
+            SELECT parts, NULL AS disk_path FROM inside WHERE cardinality(parts) > 0
+            UNION ALL
+            SELECT i.parts || f.display_name::text, f.disk_path
+            FROM files f JOIN inside i ON f.folder_id = i.id
+            ORDER BY disk_path NULLS FIRST, parts;
+            """,
+            (folder_id,),
+        ).fetchall()
 
     def get_folder(self, folder_id: UUID) -> DictRow | None:
         return self.db.execute(

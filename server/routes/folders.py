@@ -1,7 +1,12 @@
+import os
+import tempfile
+import zipfile
 from typing import Optional
 from uuid import UUID
 
 from fastapi import Depends, APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 
 from db.bin import Bin
@@ -33,6 +38,35 @@ def require_row(row, kind: str):
     return row
 
 
+def zip_name(name: str) -> str:
+    """A name that stays inside the folder it is unpacked into."""
+    name = name.replace("/", "_").replace("\\", "_").replace(":", "_")
+    return "_" if name in ("", ".", "..") else name
+
+
+def write_zip(target, top: str, contents: list) -> None:
+    taken = set()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=1,
+                         strict_timestamps=False) as archive:
+        archive.writestr(f"{top}/", "")
+        for item in contents:
+            path = "/".join([top, *map(zip_name, item["parts"])])
+            if item["disk_path"] is None:
+                archive.writestr(f"{path}/", "")
+                continue
+            # two files may have the same name here, which a zip cannot hold
+            stem, extension = os.path.splitext(path)
+            free, number = path, 2
+            while free.lower() in taken:
+                free, number = f"{stem} ({number}){extension}", number + 1
+            taken.add(free.lower())
+            try:
+                archive.write(item["disk_path"], free)
+            except OSError as error:
+                raise HTTPException(
+                    status_code=409, detail=f"Could not read {item['parts'][-1]!r}.") from error
+
+
 router = APIRouter()
 
 # 1. Create a new folder
@@ -41,6 +75,23 @@ def create_folder(folder: FolderCreate, db: DB = Depends(get_db)):
     refuse_if_in_bin(db, folder.parent_id)
     refuse_if_in_project(db, folder.parent_id)
     return FileFolderHandler(db).create_folder(folder.name, folder.parent_id)
+
+# A folder and everything in it, as one zip file. Like a single file, nothing is masked.
+@router.get("/{folder_id}/download")
+def download_folder(folder_id: UUID, db: DB = Depends(get_db)):
+    handler = FileFolderHandler(db)
+    folder = require_row(handler.get_folder(folder_id), "Folder")
+    refuse_if_in_bin(db, folder_id)
+    top = zip_name(folder["name"])
+    handle, path = tempfile.mkstemp(suffix=".zip")
+    os.close(handle)
+    try:
+        write_zip(path, top, handler.folder_contents(folder_id))
+    except BaseException:
+        os.unlink(path)
+        raise
+    return FileResponse(path, filename=f"{top}.zip", media_type="application/zip",
+                        background=BackgroundTask(os.unlink, path))
 
 # 2. Rename a folder
 @router.patch("/{folder_id}/rename")

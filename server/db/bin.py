@@ -16,7 +16,7 @@ ITEMS_SQL = """
     SELECT COALESCE(b.file_id, b.folder_id) AS id,
            CASE WHEN b.file_id IS NULL THEN 'folder' ELSE 'file' END AS type,
            COALESCE(f.display_name, d.name) AS name,
-           b.old_path, b.old_parent_id, b.deleted_at, f.size_bytes
+           b.old_path, b.old_parent_id, b.old_project_id, b.deleted_at, f.size_bytes
     FROM bin_items b
     LEFT JOIN files f ON f.id = b.file_id
     LEFT JOIN folders d ON d.id = b.folder_id
@@ -44,22 +44,23 @@ class Bin:
     def items(self) -> list[DictRow]:
         return self.db.execute(f"{ITEMS_SQL} ORDER BY b.deleted_at DESC, name;").fetchall()
 
-    def _take(self, item_id: UUID) -> DictRow | None:
+    def take(self, item_id: UUID) -> DictRow | None:
         """One item, locked so it cannot be restored and deleted at the same time."""
         return self.db.execute(
             f"{ITEMS_SQL} WHERE b.file_id = %(id)s OR b.folder_id = %(id)s FOR UPDATE OF b;",
             {"id": item_id},
         ).fetchone()
 
-    def put_file(self, file: DictRow) -> None:
-        self._remember("file_id", file["id"], file["folder_id"])
+    def put_file(self, file: DictRow, project_id: UUID | None = None) -> None:
+        self._remember("file_id", file["id"], file["folder_id"], project_id)
         self.db.execute("UPDATE files SET folder_id = %s WHERE id = %s;", (BIN_ID, file["id"]))
 
     def put_folder(self, folder: DictRow) -> None:
         self._remember("folder_id", folder["id"], folder["parent_id"])
         self.db.execute("UPDATE folders SET parent_id = %s WHERE id = %s;", (BIN_ID, folder["id"]))
 
-    def _remember(self, column: str, item_id: UUID, parent_id: UUID | None) -> None:
+    def _remember(self, column: str, item_id: UUID, parent_id: UUID | None,
+                  project_id: UUID | None = None) -> None:
         names = self.db.execute(
             """
             WITH RECURSIVE up AS (
@@ -73,14 +74,19 @@ class Bin:
             (parent_id,),
         ).fetchall()
         self.db.execute(
-            f"INSERT INTO bin_items ({column}, old_parent_id, old_path) VALUES (%s, %s, %s);",
-            (item_id, parent_id, [row["name"] for row in names]),
+            f"INSERT INTO bin_items ({column}, old_parent_id, old_project_id, old_path) VALUES (%s, %s, %s, %s);",
+            (item_id, parent_id, project_id, [row["name"] for row in names]),
         )
+
+    def forget(self, item_id: UUID) -> None:
+        """It is not in the Bin any more."""
+        self.db.execute("DELETE FROM bin_items WHERE file_id = %(id)s OR folder_id = %(id)s;", {"id": item_id})
 
     def restore(self, item_id: UUID) -> dict | None:
         """Put an item back where it was. If its folder is gone or in the Bin,
-        folders with the same names are used, or made."""
-        item = self._take(item_id)
+        folders with the same names are used, or made. For one that was in a project,
+        see project/files.py."""
+        item = self.take(item_id)
         if not item:
             return None
         parent_id = item["old_parent_id"]
@@ -94,8 +100,7 @@ class Bin:
         else:
             self.db.execute("UPDATE folders SET parent_id = %s, name = %s WHERE id = %s;",
                             (parent_id, name, item_id))
-        self.db.execute("DELETE FROM bin_items WHERE file_id = %(id)s OR folder_id = %(id)s;",
-                        {"id": item_id})
+        self.forget(item_id)
         return {"id": item_id, "type": item["type"], "name": name, "folder_id": parent_id}
 
     def _folder_at(self, names: list[str]) -> UUID | None:
@@ -132,7 +137,7 @@ class Bin:
     def delete(self, item_id: UUID) -> list[str] | None:
         """Delete an item for good. Returns the names of files that could not be
         deleted, such as one open in another program; those stay in the Bin."""
-        item = self._take(item_id)
+        item = self.take(item_id)
         if not item:
             return None
         files = self.db.execute(
