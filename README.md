@@ -184,7 +184,7 @@ a recording, by how it looks, and by the text on screen, as in a picture.
 | `routes/` | API endpoints |
 | `document/` | Reading, checking, cleaning and chunking files, and masking secrets |
 | `project/` | Listing a project folder, finding what changed, watching it, reading its media, and moving its files |
-| `search/` | Indexing, search, reranking, counting and row queries |
+| `search/` | Indexing, search, reranking, counting, row queries and the File Map |
 | `db/` | Database connection, table changes, file and folder queries |
 | `tests/` | Automated tests |
 | `evaluation/` | Measures search quality, with made-up files and with a public question set |
@@ -316,6 +316,8 @@ a folder inside a project give a 409. A search result from a project has the rea
 | `GET /test-runs/{file_id}/sheets/{position}` | The cases and their results |
 | `PUT /test-runs/{file_id}/sheets/{position}/rows/{row}` | Save a result: `status`, `note` |
 | `GET /test-runs/{file_id}/sheets/{position}/export` | A copy of that sheet with the results |
+
+| `GET /file-map` | Every indexed file as a point, with its closest files |
 
 ### Preview
 
@@ -454,7 +456,7 @@ The next round, with other words and without the text already seen:
 
 ## The app
 
-The app looks like a desktop with five apps. Double-click an icon to open one. Minimize
+The app looks like a desktop with six apps. Double-click an icon to open one. Minimize
 it to the taskbar and it comes back as you left it; closing it starts it afresh.
 The first two open at full size. Drag a title bar to move a window, drag an edge or corner to
 resize it, and double-click the title bar for full size and back.
@@ -470,6 +472,11 @@ resize it, and double-click the title bar for full size and back.
 - **Video Player:** every video in one list, wherever it is, with a player and the
   transcript on its right. The video list and the captions can each be closed or
   dragged wider. A video file's menu has **Open with Video Player**.
+- **File Map:** every indexed file as an icon for its type, coloured by folder, near the
+  files that mean something alike. It is drawn from the embeddings that search uses; the
+  server saves it and makes it again in the background when files change. Its side panel
+  searches like FolderMind RAG: click a result to see that file and the files closest to
+  it, double-click to open it.
 - **Bin:** deleted files, with buttons to restore them, delete them for good or empty
   the Bin. Its icon shows how many there are.
 

@@ -10,8 +10,9 @@ from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
 from db.migrate import migrate
 from project import media, watcher
+from search import map_builder
 from search.reranker import reranker
-from routes import bin, files, folders, preview, projects, search, test_runs
+from routes import bin, files, folders, preview, projects, search, test_runs, file_map
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,9 +21,11 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=reranker.warm_up, daemon=True).start()
     watcher.start()
     media.start()
+    map_builder.start()
     yield
     watcher.stop()
     media.stop()
+    map_builder.stop()
 
 
 class InitializeServerAndDatabase:
@@ -69,7 +72,10 @@ class InitializeServerAndDatabase:
         # 6. Running test cases from Excel files
         self.api.include_router(prefix="/test-runs", router=test_runs.router)
 
-        # 7. Search, used by AI assistants
+        # 7. Files placed by meaning
+        self.api.include_router(prefix="/file-map", router=file_map.router)
+
+        # 8. Search, used by AI assistants
         self.api.include_router(search.router)
 
         self.app.include_router(self.api)

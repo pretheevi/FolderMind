@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { api, itemsPath, pictureUrl } from './api';
+import { api, pictureUrl } from './api';
 import { drag } from './drag';
 import Icon from './Icon';
+import { locate } from './locate';
 import { useSaved } from './saved';
 import { FileIcon } from './ui';
 
@@ -45,26 +46,10 @@ function group(chunks) {
   });
 }
 
-// The file and its folders, as the explorer knows them
-async function locate({ file_id, file_name, folder_path }) {
-  const path = [];
-  try {
-    for (const name of folder_path.split('/').filter(Boolean)) {
-      const { folders } = await api(itemsPath(path.at(-1)?.id));
-      const folder = folders.find((f) => f.name === name);
-      if (!folder) break;
-      path.push(folder);
-    }
-    const { files } = await api(itemsPath(path.at(-1)?.id));
-    const file = files.find((f) => f.id === file_id);
-    if (file) return { file, path };
-  } catch {
-    // the file can still be shown from what the search returned
-  }
-  return { file: { id: file_id, display_name: file_name, index_status: 'ready' }, path: [] };
-}
+// With `onPick`, one click picks a result and only a double click opens it
+const clicks = (result, onOpen, onPick) => (e) => (!onPick || e.detail === 2 ? onOpen(result) : onPick(result));
 
-function Result({ result, onOpen }) {
+function Result({ result, onOpen, onPick }) {
   const [more, setMore] = useState(false);
   const match = strength(result.score);
   const text = body(result.text);
@@ -75,7 +60,7 @@ function Result({ result, onOpen }) {
       <button
         type="button"
         title={`Open ${result.folder_path}/${result.file_name}`.replace('//', '/')}
-        onClick={() => onOpen(result)}
+        onClick={clicks(result, onOpen, onPick)}
         className="w-full flex items-start gap-2 text-left cursor-pointer hover:underline"
       >
         <FileIcon name={result.file_name} />
@@ -108,7 +93,7 @@ function Result({ result, onOpen }) {
 
 // Pictures that look like the question. They have no text to show, so only a small
 // version and the name.
-function Pictures({ pictures, onOpen }) {
+function Pictures({ pictures, onOpen, onPick }) {
   return (
     <section aria-label="Pictures" className="result p-2">
       <h3 className="m-0 mb-1.5 text-xs font-bold">Pictures that look like this</h3>
@@ -118,7 +103,7 @@ function Pictures({ pictures, onOpen }) {
             <button
               type="button"
               title={`Open ${p.folder_path}/${p.file_name}`.replace('//', '/')}
-              onClick={() => onOpen({ ...p, text: '' })}
+              onClick={clicks({ ...p, text: '' }, onOpen, onPick)}
               className="w-full text-left cursor-pointer hover:underline"
             >
               <img src={pictureUrl(p)} alt="" loading="lazy" className="block w-full h-20 object-contain bg-[var(--surface-2)] border border-[var(--border)]" />
@@ -136,12 +121,14 @@ const EMPTY = { asked: null, pictures: [], results: [], seen: [], more: false, e
 
 // Finds passages in every file. `onOpen(file, path, target)` shows one on the left:
 // `target` is its location and its text.
-export default function SearchWindow({ open, onOpen, onClose }) {
+// The File Map also gives `onPick`, `onFound(fileIds)`, `savedAs` for its own width, and
+// `children` to show above the results. Without `onClose` it cannot be closed.
+export default function SearchWindow({ open, onOpen, onClose, onPick, onFound, savedAs = 'rag.searchWidth', children }) {
   const [question, setQuestion] = useState('');
   const [folder, setFolder] = useState('');
   const [found, setFound] = useState(EMPTY); // `asked` is the search these results answer
   const [busy, setBusy] = useState(false);
-  const [width, setWidth] = useSaved('rag.searchWidth', 384, Number.isFinite);
+  const [width, setWidth] = useSaved(savedAs, 384, Number.isFinite);
   const panel = useRef(null);
   const input = useRef(null);
   const list = useRef(null);
@@ -152,6 +139,9 @@ export default function SearchWindow({ open, onOpen, onClose }) {
     if (open) input.current.focus();
   }, [open]);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    onFound?.([...new Set([...found.pictures, ...found.results].map((r) => r.file_id))]);
+  }, [found.pictures, found.results, onFound]);
 
   useLayoutEffect(() => {
     const box = input.current;
@@ -250,20 +240,24 @@ export default function SearchWindow({ open, onOpen, onClose }) {
         <button type="button" title="Clear the question and results" aria-label="Clear search" onClick={clear} className="btn icon-btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
           <Icon name="refresh" size={14} />
         </button>
-        <button type="button" title="Close" aria-label="Close search" onClick={onClose} className="btn icon-btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
-          <X size={12} />
-        </button>
+        {onClose && (
+          <button type="button" title="Close" aria-label="Close search" onClick={onClose} className="btn icon-btn size-5 grid place-items-center text-[var(--text)] cursor-pointer">
+            <X size={12} />
+          </button>
+        )}
       </div>
+
+      {children}
 
       <div ref={list} aria-busy={busy} className="sunken flex-1 min-h-0 mx-1 overflow-y-auto">
         {!asked && (
           <p className="m-0 p-6 text-center text-xs leading-relaxed text-[var(--text-2)]">
-            Search looks inside your files and shows the passages and pictures that best match your question. Click one to open it there.
+            Search looks inside your files and shows the passages and pictures that best match your question. {onPick ? 'Click one to find it on the map, double-click to open it.' : 'Click one to open it there.'}
           </p>
         )}
-        {pictures.length > 0 && <Pictures pictures={pictures} onOpen={show} />}
+        {pictures.length > 0 && <Pictures pictures={pictures} onOpen={show} onPick={onPick} />}
         <ol className="m-0 p-0 list-none">
-          {results.map((r) => <Result key={r.chunk_id} result={r} onOpen={show} />)}
+          {results.map((r) => <Result key={r.chunk_id} result={r} onOpen={show} onPick={onPick} />)}
         </ol>
         {more && (
           <button type="button" disabled={busy} onClick={() => run(asked, found)} className="btn m-2 px-3 py-1 text-sm cursor-pointer disabled:opacity-40">

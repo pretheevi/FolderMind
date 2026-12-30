@@ -15,7 +15,7 @@ from db.bin import BIN_ID
 from db.database import get_db
 from db.migrate import STATEMENTS
 from db.projects import PROJECTS_ID
-from search import rag, retrieval, row_count, row_query
+from search import map_builder, rag, retrieval, row_count, row_query
 from tests.support import DatabaseTest
 
 
@@ -130,6 +130,29 @@ class BinApi(DatabaseTest):
         self.client.put(f"/api/test-runs/{file_id}/sheets/1/rows/2", json={"status": "PASS"})
         filled = openpyxl.load_workbook(io.BytesIO(self.client.get(f"/api/test-runs/{file_id}/sheets/1/export").content))
         self.assertEqual([c.value for c in filled["List"][2]], ["Login", "QE", "PASS"])
+
+    def test_the_file_map_places_alike_files_together(self):
+        work = self.folder("Work")
+        for name, similarity in [("a.txt", 0.99), ("b.txt", 0.98), ("c.txt", 0.2), ("d.txt", 0.19), ("e.txt", 0.6)]:
+            self.stored_at(name, similarity, work)
+        gone, _ = self.stored("old.txt", work)
+        self.call("DELETE", f"/files/{gone}")
+        first = self.call("GET", "/file-map")
+        self.assertEqual((first["files"], first["updating"], first["waiting"]), ([], True, 5))
+        map_builder.build()
+        reply = self.call("GET", "/file-map")
+        self.assertFalse(reply["updating"])
+        files = {f["name"]: f for f in reply["files"]}
+        self.assertEqual(sorted(files), ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"])
+        self.assertEqual(files["a.txt"]["near"][0]["id"], files["b.txt"]["id"])
+        self.assertEqual(files["c.txt"]["near"][0]["id"], files["d.txt"]["id"])
+        self.assertTrue(all(0 <= f["x"] <= 1 and 0 <= f["y"] <= 1 for f in files.values()))
+        self.stored_at("f.txt", 0.4, work)
+        later = self.call("GET", "/file-map")
+        self.assertEqual((later["updating"], later["waiting"], len(later["files"])), (True, 1, 5))
+
+    def stored_at(self, name, similarity, folder):
+        self.file(name, [(f"text of {name}", similarity)], folder)
 
     def test_videos_are_listed_with_their_folder(self):
         work = self.folder("Work")

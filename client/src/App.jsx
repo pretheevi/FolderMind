@@ -4,6 +4,7 @@ import BinApp from './BinApp';
 import { DesktopIcons, Taskbar } from './Desktop';
 import { dropPlace } from './dragDrop';
 import FileExplorer from './FileExplorer';
+import FileMapApp from './FileMapApp';
 import Icon from './Icon';
 import RagApp from './RagApp';
 import { forget, useSaved } from './saved';
@@ -19,6 +20,7 @@ const APPS = [
   { id: 'files', title: 'File Explorer', icon: 'files' },
   { id: 'video', title: 'Video Player', icon: 'player', size: { w: 900, h: 560 } },
   { id: 'tests', title: 'Test Runner', icon: 'tests', size: { w: 960, h: 600 } },
+  { id: 'map', title: 'File Map', icon: 'map' },
   { id: 'bin', title: 'Bin', icon: 'bin', size: { w: 560, h: 420 } },
 ];
 
@@ -68,8 +70,8 @@ export default function App() {
     if (id === 'tests') setTestSheet('');
   };
 
-  const openFile = (file, path) => {
-    tabs.open(file, path, true);
+  const openFile = (file, path, target) => {
+    tabs.open(file, path, true, target);
     show('rag');
   };
 
@@ -77,6 +79,7 @@ export default function App() {
     rag: <RagApp files={files} tabs={tabs} searching={searching} onCloseSearch={() => setSearching(false)} />,
     files: <FileExplorer files={files} onOpenFile={openFile} />,
     bin: <BinApp files={files} />,
+    map: <FileMapApp files={files} onOpenFile={openFile} />,
     tests: <TestRunnerApp files={files} chosen={testSheet} onChoose={setTestSheet} />,
     video: <VideoApp files={files} selected={video} onSelect={setVideo} />,
   };

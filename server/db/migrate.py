@@ -202,6 +202,15 @@ STATEMENTS = [
         PRIMARY KEY (file_id, sheet_name, row_number, tc_id)
     )
     """,
+    # the File Map as it was last made, see search/map_builder.py
+    """
+    CREATE TABLE IF NOT EXISTS file_map (
+        id      int PRIMARY KEY CHECK (id = 1),
+        made_of text NOT NULL,
+        points  jsonb NOT NULL,
+        made_at timestamptz NOT NULL DEFAULT now()
+    )
+    """,
 ]
 
 
