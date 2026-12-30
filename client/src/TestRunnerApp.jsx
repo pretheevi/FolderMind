@@ -70,9 +70,11 @@ export default function TestRunnerApp({ files, chosen, onChoose }) {
 
   // of a file opened from its menu, or of all files, the first sheet written as test cases
   const first = (all) => all?.find((r) => r.has_ids) ?? all?.[0];
-  const asked = runs?.find((r) => keyOf(r) === chosen) ?? first(runs?.filter((r) => r.file_id === chosen));
+  const [fromMenu, sheetName] = chosen.split(/#(.*)/s);
+  const ofFile = runs?.filter((r) => r.file_id === fromMenu);
+  const asked = runs?.find((r) => keyOf(r) === chosen) ?? ofFile?.find((r) => r.sheet === sheetName) ?? first(ofFile);
   // a file that was opened from its menu but has no saved rows
-  const without = !!chosen && !chosen.includes('/') && !!runs && !asked;
+  const without = chosen.includes('#') && !!runs && !asked;
   const run = asked ?? (without ? undefined : first(runs));
   const key = run ? keyOf(run) : '';
 

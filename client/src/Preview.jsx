@@ -18,10 +18,10 @@ const WordPreview = lazy(() => import('./WordPreview'));
 const note = (text) => <p className="m-0 p-8 text-center text-xs text-[var(--text-3)]">{text}</p>;
 
 // the cleaned rows exist only once indexing has finished
-function Cleaned({ file }) {
+function Cleaned({ file, shown }) {
   if (file.index_status === 'indexing') return note('The cleaned rows appear when indexing finishes.');
   if (file.index_status === 'failed') return note('Indexing failed, so there are no cleaned rows.');
-  return <SheetPreview file={file} />;
+  return <SheetPreview file={file} shown={shown} />;
 }
 
 const source = { id: 'source', label: 'Source', title: 'The file as it was written', show: (file) => <TextPreview file={file} /> };
@@ -31,8 +31,8 @@ const source = { id: 'source', label: 'Source', title: 'The file as it was writt
 // time, a heading, or else its text. `place` is what a view with links to other files needs.
 const VIEWS = {
   xlsx: [
-    { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target) => <OriginalPreview file={file} target={target} /> },
-    { id: 'cleaned', label: 'Cleaned', title: 'The rows that search and the AI use', show: (file) => <Cleaned file={file} /> },
+    { id: 'original', label: 'Original', title: 'Your file as you uploaded it', show: (file, target, { shown }) => <OriginalPreview file={file} target={target} shown={shown} /> },
+    { id: 'cleaned', label: 'Cleaned', title: 'The rows that search and the AI use', show: (file, target, { shown }) => <Cleaned file={file} shown={shown} /> },
   ],
   md: [
     { id: 'formatted', label: 'Preview', title: 'The formatted page', show: (file, target) => <MarkdownPreview file={file} target={target} /> },
@@ -115,7 +115,7 @@ export default function Preview({ file, target, ...place }) {
       )}
       {views.filter((v) => v.id === view || seen.has(v.id)).map((v) => (
         <div key={`${v.id} ${version}`} className={view === v.id ? 'flex-1 min-h-0' : 'hidden'}>
-          <Suspense fallback={note('Loading…')}>{v.show(file, target, place)}</Suspense>
+          <Suspense fallback={note('Loading…')}>{v.show(file, target, { ...place, shown: view === v.id })}</Suspense>
         </div>
       ))}
     </div>

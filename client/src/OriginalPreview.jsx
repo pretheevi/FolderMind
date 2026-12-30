@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { fileUrl } from './api';
+import { noteSheet } from './shownSheet';
 import { columnLetters, readWorkbook } from './workbook';
 
 const PAGE = 200; // rows drawn at a time
@@ -100,7 +101,7 @@ const Grid = memo(function Grid({ sheet, goTo, onSelect }) {
   );
 });
 
-function Workbook({ sheets, target }) {
+function Workbook({ fileId, sheets, target, shown }) {
   // open on the first sheet that Excel would show
   const [active, setActive] = useState(() => Math.max(0, sheets.findIndex((s) => !s.hidden)));
   const [cell, setCell] = useState(null);
@@ -113,6 +114,10 @@ function Workbook({ sheets, target }) {
       setCell(null);
     }
   }
+  const { name } = sheets[active];
+  useEffect(() => {
+    if (shown) noteSheet(fileId, name);
+  }, [shown, name, fileId]);
   const sheet = sheets[active].read();
   const goTo = target?.sheet === sheets[active].name ? target : null;
   const hint = goTo?.row && !sheet.rows.some((r) => r.number === goTo.row)
@@ -153,7 +158,7 @@ function Workbook({ sheets, target }) {
 }
 
 // The file as it was uploaded, drawn from the stored .xlsx
-export default function OriginalPreview({ file, target }) {
+export default function OriginalPreview({ file, target, shown }) {
   const [state, setState] = useState({ sheets: null, error: '' });
 
   useEffect(() => {
@@ -173,5 +178,5 @@ export default function OriginalPreview({ file, target }) {
 
   if (state.error) return <Message error>{state.error}</Message>;
   if (!state.sheets) return <Message>Loading…</Message>;
-  return <Workbook sheets={state.sheets} target={target} />;
+  return <Workbook fileId={file.id} sheets={state.sheets} target={target} shown={shown} />;
 }

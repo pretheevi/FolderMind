@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { noteSheet } from './shownSheet';
 
 const PAGE = 100;
 
@@ -100,7 +101,7 @@ function SheetTable({ fileId, sheet, warnings }) {
   );
 }
 
-export default function SheetPreview({ file }) {
+export default function SheetPreview({ file, shown }) {
   const [sheets, setSheets] = useState(null);
   const [warnings, setWarnings] = useState([]); // by sheet, in workbook order
   const [active, setActive] = useState(null); // sheet position
@@ -113,14 +114,18 @@ export default function SheetPreview({ file }) {
       .catch(() => {}); // the preview works without them
   }, [file.id]);
 
+  // open on the first sheet that Excel would show
+  const current = sheets?.find((s) => s.position === active) ?? sheets?.find((s) => !s.hidden) ?? sheets?.[0];
+  const name = current?.name;
+  useEffect(() => {
+    if (shown && name) noteSheet(file.id, name);
+  }, [shown, name, file.id]);
+
   if (error) return <Message error>{error}</Message>;
   if (!sheets) return <Message>Loading…</Message>;
   if (!sheets.length) {
     return <Message>No saved rows for this file. Delete it and upload it again to preview it.</Message>;
   }
-
-  // open on the first sheet that Excel would show
-  const current = sheets.find((s) => s.position === active) ?? sheets.find((s) => !s.hidden) ?? sheets[0];
 
   return (
     <div className="h-full min-h-0 flex flex-col">

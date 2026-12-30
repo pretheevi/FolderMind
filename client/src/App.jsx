@@ -7,6 +7,7 @@ import FileExplorer from './FileExplorer';
 import Icon from './Icon';
 import RagApp from './RagApp';
 import { forget, useSaved } from './saved';
+import { shownSheet } from './shownSheet';
 import { useFiles } from './useFiles';
 import TestRunnerApp from './TestRunnerApp';
 import { useTabs } from './useTabs';
@@ -37,10 +38,10 @@ export default function App() {
     show('video');
   };
   const [wallpaper, setWallpaper] = useSaved('wallpaper', '', (value) => typeof value === 'string'); // a file id
-  // the sheet in the Test Runner: "file id/position", or a file id for its first one
+  // the sheet in the Test Runner: "file id/position", or from a menu "file id#sheet name"
   const [testSheet, setTestSheet] = useSaved('tests.sheet', '', (value) => typeof value === 'string');
   const runTests = (file) => {
-    setTestSheet(file.id);
+    setTestSheet(`${file.id}#${shownSheet(file.id) ?? ''}`); // the sheet seen in the preview
     show('tests');
   };
   const files = { ...useFiles(tabs.onChange), playVideo, runTests, wallpaper, setWallpaper };
