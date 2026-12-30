@@ -209,7 +209,7 @@ export default function Explorer({ files, activeId, onOpen }) {
         <IconButton icon="folderNew" label={`New folder in ${where}`} disabled={locked} onClick={actions.newFolder} />
         <IconButton icon="upload" label={`Upload files to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFiles} />
         <IconButton icon="folderUp" label={`Upload folder to ${where}`} disabled={locked || !!progress} onClick={actions.uploadFolder} />
-        <IconButton icon="project" label="Add a project" disabled={!!progress} onClick={files.addProject} />
+        {files.isAdmin && <IconButton icon="project" label="Add a project" disabled={!!progress} onClick={files.addProject} />}
         <IconButton icon="refresh" label="Refresh" onClick={reload} />
       </div>
 

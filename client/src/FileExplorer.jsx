@@ -167,7 +167,7 @@ export default function FileExplorer({ files, onOpenFile }) {
             <IconButton icon="folderNew" label="New folder" disabled={locked} onClick={actions.newFolder} />
             <IconButton icon="upload" label="Upload files" disabled={locked || !!files.progress} onClick={actions.uploadFiles} />
             <IconButton icon="folderUp" label="Upload folder" disabled={locked || !!files.progress} onClick={actions.uploadFolder} />
-            {(!path.length || isProjects(path.at(-1))) && <IconButton icon="project" label="Add a project" disabled={!!files.progress} onClick={files.addProject} />}
+            {files.isAdmin && (!path.length || isProjects(path.at(-1))) && <IconButton icon="project" label="Add a project" disabled={!!files.progress} onClick={files.addProject} />}
           </>
         )}
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />

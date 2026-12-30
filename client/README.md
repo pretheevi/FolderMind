@@ -20,6 +20,8 @@ requests from this address only.
 
 | File | What |
 |---|---|
+| `AuthGate.jsx`, `LoginScreen.jsx` | What shows before logging in: the first account, the login and a new password |
+| `AccountApp.jsx` | Account: password, API tokens and users |
 | `App.jsx` | The desktop: which apps exist and which are open, minimized, maximized or on top |
 | `Desktop.jsx`, `AppWindow.jsx` | Desktop icons and taskbar; the frame of an app, which moves and resizes it |
 | `dragDrop.js` | Dragging files to folders and the Bin, and from the computer |

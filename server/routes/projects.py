@@ -12,6 +12,8 @@ from project import media, watcher
 from project.disk import CHANGING, PROJECTS_DIR, list_files
 from project.files import Changes, Refused, bring_in, remove_copy
 
+from routes.access import admin_only
+
 router = APIRouter()
 
 
@@ -66,7 +68,7 @@ def list_projects(db: DB = Depends(get_db)):
 
 # A folder from elsewhere is copied into projects/, and the original is not touched. If an
 # older version opened it where it is, that project goes on with the copy.
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(admin_only)])
 def add_project(body: ProjectCreate, db: DB = Depends(get_db)):
     path = Path(body.path.strip().strip('"'))
     if not path.is_absolute() or not path.is_dir():
@@ -103,7 +105,7 @@ def add_project(body: ProjectCreate, db: DB = Depends(get_db)):
     return project
 
 
-@router.post("/{project_id}/refresh")
+@router.post("/{project_id}/refresh", dependencies=[Depends(admin_only)])
 def refresh_project(project_id: UUID, db: DB = Depends(get_db)):
     project = Projects(db).get(project_id)
     if not project:
@@ -114,7 +116,7 @@ def refresh_project(project_id: UUID, db: DB = Depends(get_db)):
 
 
 # Only FolderMind's list and chunks go; the folder on disk is not touched
-@router.delete("/{project_id}")
+@router.delete("/{project_id}", dependencies=[Depends(admin_only)])
 def forget_project(project_id: UUID, db: DB = Depends(get_db)):
     cut_outs = Projects(db).cut_outs(project_id)
     if not Projects(db).forget(project_id):

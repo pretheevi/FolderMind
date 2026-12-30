@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import main
+from routes.access import current_user
+from tests.support import ADMIN
 import mcp_server
 from db.database import get_db
 from db.file_folder_query import FileFolderHandler
@@ -153,6 +155,7 @@ class Uploading(unittest.TestCase):
 
     def upload(self, data, ready=lambda: None):
         main.app.dependency_overrides[get_db] = lambda: None
+        main.app.dependency_overrides[current_user] = lambda: ADMIN
         self.addCleanup(main.app.dependency_overrides.clear)
         with patch.object(file_routes, "check_ready", ready), \
                 patch.object(file_routes, "refuse_target", lambda *_: None):

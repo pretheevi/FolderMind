@@ -211,6 +211,44 @@ STATEMENTS = [
         made_at timestamptz NOT NULL DEFAULT now()
     )
     """,
+    # accounts, see routes/auth.py; only hashes of passwords and tokens are saved
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        username      text NOT NULL UNIQUE,
+        password_hash text NOT NULL,
+        role          text NOT NULL CHECK (role IN ('admin', 'editor', 'member')),
+        active        boolean NOT NULL DEFAULT true,
+        must_change_password boolean NOT NULL DEFAULT false,
+        created_at    timestamptz NOT NULL DEFAULT now()
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sessions (
+        token_hash text PRIMARY KEY,
+        user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS api_tokens (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name         text NOT NULL,
+        token_hash   text NOT NULL UNIQUE,
+        created_at   timestamptz NOT NULL DEFAULT now(),
+        last_used_at timestamptz
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS auth_log (
+        id       bigserial PRIMARY KEY,
+        actor_id uuid REFERENCES users(id) ON DELETE SET NULL,
+        user_id  uuid REFERENCES users(id) ON DELETE CASCADE,
+        action   text NOT NULL,
+        at       timestamptz NOT NULL DEFAULT now()
+    )
+    """,
 ]
 
 

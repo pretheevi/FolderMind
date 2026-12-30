@@ -275,6 +275,30 @@ result and read the whole document, or one heading, sheet, page or range of rows
 Base URL: `http://127.0.0.1:8000/api`. Interactive docs are at `/docs` on the
 same server.
 
+Every endpoint needs a login, except those for logging in. The app uses a cookie. An
+assistant or a script sends an API token, made in the app under **Account**:
+
+```bash
+curl -H "Authorization: Bearer $FOLDERMIND_TOKEN" http://127.0.0.1:8000/api/items
+```
+
+Keep the token in an environment variable, not in a file that is committed.
+
+### Accounts
+
+| Endpoint | What |
+|---|---|
+| `GET /auth/status` | Who is logged in, and whether the first account is still to be made |
+| `POST /auth/setup` | The first account, an admin. Only while there are no users |
+| `POST /auth/login`, `POST /auth/logout` | Start and end a session |
+| `POST /auth/password` | Change your own password |
+| `GET`, `POST /auth/tokens`, `DELETE /auth/tokens/{id}` | Your API tokens |
+| `GET`, `POST /auth/users`, `PATCH /auth/users/{id}` | Admins: users, roles and temporary passwords |
+
+The roles are `admin`, `editor` and `member`. An admin manages users and projects.
+Editors and members can do the same things so far: every user sees and changes the
+same files. The MCP server reads the database itself and asks for no login.
+
 ### Folders and files
 
 | Method and path | Does |
@@ -456,7 +480,7 @@ The next round, with other words and without the text already seen:
 
 ## The app
 
-The app looks like a desktop with six apps. Double-click an icon to open one. Minimize
+The app looks like a desktop with seven apps. Double-click an icon to open one. Minimize
 it to the taskbar and it comes back as you left it; closing it starts it afresh.
 The first two open at full size. Drag a title bar to move a window, drag an edge or corner to
 resize it, and double-click the title bar for full size and back.
@@ -477,6 +501,8 @@ resize it, and double-click the title bar for full size and back.
   server saves it and makes it again in the background when files change. Its side panel
   searches like FolderMind RAG: click a result to see that file and the files closest to
   it, double-click to open it.
+- **Account:** your password and API tokens, and for an admin the users. **Log out**
+  is on the taskbar.
 - **Bin:** deleted files, with buttons to restore them, delete them for good or empty
   the Bin. Its icon shows how many there are.
 
@@ -525,7 +551,7 @@ searches, so you ask a question again after a refresh. Closing an app forgets it
 An assistant can connect in two ways.
 
 **HTTP.** A coding assistant such as Claude Code calls the endpoints above with
-`curl` or the Postman CLI.
+`curl` or the Postman CLI, and sends an API token.
 
 **MCP.** `server/mcp_server.py` offers these tools:
 
@@ -624,6 +650,9 @@ cd server; .\venv\Scripts\fastapi.exe dev main.py
 ```powershell
 cd client; npm install; npm run dev
 ```
+
+**5. Make the first account** on the screen that appears. It is the admin, so do this
+before anyone else can reach the app.
 
 The app's icons and colours are described in [client/README.md](client/README.md).
 

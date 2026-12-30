@@ -1,3 +1,4 @@
+import AccountApp from './AccountApp';
 import { fileUrl } from './api';
 import AppWindow from './AppWindow';
 import BinApp from './BinApp';
@@ -21,6 +22,7 @@ const APPS = [
   { id: 'video', title: 'Video Player', icon: 'player', size: { w: 900, h: 560 } },
   { id: 'tests', title: 'Test Runner', icon: 'tests', size: { w: 960, h: 600 } },
   { id: 'map', title: 'File Map', icon: 'map' },
+  { id: 'account', title: 'Account', icon: 'account', size: { w: 640, h: 540 } },
   { id: 'bin', title: 'Bin', icon: 'bin', size: { w: 560, h: 420 } },
 ];
 
@@ -30,7 +32,7 @@ const isWindows = (value) =>
   new Set(value.map((w) => w.id)).size === value.length;
 
 // The desktop: icons that open apps, and a taskbar with the ones that are open
-export default function App() {
+export default function App({ user, onLogOut }) {
   const [windows, setWindows] = useSaved('windows', [], isWindows); // { id, minimized, maximized, turn }; the highest turn is on top
   const [searching, setSearching] = useSaved('searching', window.innerWidth >= 1024, (value) => typeof value === 'boolean');
   const tabs = useTabs();
@@ -46,7 +48,7 @@ export default function App() {
     setTestSheet(`${file.id}#${shownSheet(file.id) ?? ''}`); // the sheet seen in the preview
     show('tests');
   };
-  const files = { ...useFiles(tabs.onChange), playVideo, runTests, wallpaper, setWallpaper };
+  const files = { ...useFiles(tabs.onChange), isAdmin: user.role === 'admin', playVideo, runTests, wallpaper, setWallpaper };
 
   const withIcon = (app) => (app.id === 'bin' && files.binned.items.length ? { ...app, icon: 'binFull' } : app);
   const visible = windows.filter((w) => !w.minimized);
@@ -79,6 +81,7 @@ export default function App() {
     rag: <RagApp files={files} tabs={tabs} searching={searching} onCloseSearch={() => setSearching(false)} />,
     files: <FileExplorer files={files} onOpenFile={openFile} />,
     bin: <BinApp files={files} />,
+    account: <AccountApp user={user} />,
     map: <FileMapApp files={files} onOpenFile={openFile} />,
     tests: <TestRunnerApp files={files} chosen={testSheet} onChoose={setTestSheet} />,
     video: <VideoApp files={files} selected={video} onSelect={setVideo} />,
@@ -128,6 +131,8 @@ export default function App() {
         ))}
       </main>
       <Taskbar
+        user={user}
+        onLogOut={onLogOut}
         onRemoveWallpaper={wallpaper ? () => setWallpaper('') : undefined}
         windows={open}
         activeId={activeId}

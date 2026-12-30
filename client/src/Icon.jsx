@@ -1,7 +1,7 @@
 import {
   ArrowLeft, ArrowUp, CircleX, Clapperboard, ClipboardPaste, Copy, Download, File, FileCode, FileImage, FileMusic, FilePlay, FileSpreadsheet, FileText, Folder,
   FolderCode, FolderOpen, FolderPlus, FolderSearch, FolderUp, Globe, Link, ListChecks, Minimize2, Minus, Orbit, Monitor, Palette, Pencil,
-  RefreshCw, Scissors, Search, Square, Trash2, Undo2, Upload,
+  RefreshCw, Scissors, Search, Square, Trash2, Undo2, Upload, UserRound, LogOut,
 } from 'lucide-react';
 import PixelIcon from './PixelIcon';
 import { useLook } from './theme';
@@ -46,7 +46,7 @@ import glassSheet from './icons/modern/spreadsheet.png';
 // in PixelIcon.jsx.
 const RETRO = {
   brand: heart, rag: workspace, files: folderPink, computer, theme: palette,
-  bin: recycleBin, binFull: recycleBin, player: videoScreen, tests: checklist, map: galaxy,
+  bin: recycleBin, binFull: recycleBin, player: videoScreen, tests: checklist, map: galaxy, account: computer, logout: 'back',
   folder, folderOpen: folderPink, folderEmpty: folderPink, folderNew, project: github,
   copy, cut, paste, rename: note,
   pdf: book, sheet: sheetFile, text: textFile, markdown: textEditor, web: webFile, code: script, image: imageFile, audio: page, video: page, other: page,
@@ -67,7 +67,7 @@ const SMALL = {
   folder: Folder, folderOpen: FolderOpen, folderEmpty: Folder, folderNew: FolderPlus, project: FolderCode,
   copy: Copy, cut: Scissors, paste: ClipboardPaste, rename: Pencil,
   pdf: FileText, sheet: FileSpreadsheet, text: FileText, markdown: FileText, web: Globe, code: FileCode, image: FileImage, audio: FileMusic, video: FilePlay, other: File,
-  search: Search, upload: Upload, download: Download, player: Clapperboard, tests: ListChecks, map: Orbit, folderUp: FolderUp, refresh: RefreshCw, restore: Undo2, empty: CircleX,
+  search: Search, upload: Upload, download: Download, player: Clapperboard, tests: ListChecks, map: Orbit, account: UserRound, logout: LogOut, folderUp: FolderUp, refresh: RefreshCw, restore: Undo2, empty: CircleX,
   minimize: Minus, maximize: Square, unmaximize: Minimize2, back: ArrowLeft, up: ArrowUp, link: Link,
 };
 export const LINE_ICONS = SMALL; // for drawings, which the File Map makes

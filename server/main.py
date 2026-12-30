@@ -12,7 +12,8 @@ from db.migrate import migrate
 from project import media, watcher
 from search import map_builder
 from search.reranker import reranker
-from routes import bin, files, folders, preview, projects, search, test_runs, file_map
+from routes import auth, bin, files, folders, preview, projects, search, test_runs, file_map
+from routes.access import current_user
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -51,32 +52,38 @@ class InitializeServerAndDatabase:
             TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
     def register_routes(self):
+        # logging in, the only part that is open to anyone
+        self.api.include_router(prefix="/auth", router=auth.router)
+        # everything else asks who it is
+        private = APIRouter(dependencies=[Depends(current_user)])
+
         # 1. List folders & files inside a folder (or root if folder_id is omitted)
-        @self.api.get("/items")
+        @private.get("/items")
         def list_items(folder_id: Optional[UUID] = None, db: DB = Depends(get_db)):
             return FileFolderHandler(db).list_items(folder_id)
 
         # 2. File routes
-        self.api.include_router(prefix="/files", router=files.router)
-        self.api.include_router(prefix="/files", router=preview.router)
+        private.include_router(prefix="/files", router=files.router)
+        private.include_router(prefix="/files", router=preview.router)
 
         # 3. Folder routes
-        self.api.include_router(prefix="/folders", router=folders.router)
+        private.include_router(prefix="/folders", router=folders.router)
 
         # 4. Deleted files and folders
-        self.api.include_router(prefix="/bin", router=bin.router)
+        private.include_router(prefix="/bin", router=bin.router)
 
         # 5. Project folders on this computer
-        self.api.include_router(prefix="/projects", router=projects.router)
+        private.include_router(prefix="/projects", router=projects.router)
 
         # 6. Running test cases from Excel files
-        self.api.include_router(prefix="/test-runs", router=test_runs.router)
+        private.include_router(prefix="/test-runs", router=test_runs.router)
 
         # 7. Files placed by meaning
-        self.api.include_router(prefix="/file-map", router=file_map.router)
+        private.include_router(prefix="/file-map", router=file_map.router)
 
         # 8. Search, used by AI assistants
-        self.api.include_router(search.router)
+        private.include_router(search.router)
+        self.api.include_router(private)
 
         self.app.include_router(self.api)
 

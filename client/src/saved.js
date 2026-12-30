@@ -32,6 +32,11 @@ function change(next) {
 }
 
 export const remember = (key, value) => change({ ...state, [key]: value });
+// at once, not after the delay: when a user logs out the page is loaded again
+export const clearDesktop = () => {
+  state = {};
+  write();
+};
 export const forget = (app) =>
   change(Object.fromEntries(Object.entries(state).filter(([key]) => !key.startsWith(`${app}.`))));
 

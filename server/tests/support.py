@@ -15,15 +15,18 @@ from uuid import uuid4
 
 import psycopg
 
+import main
 from search import rag
 from search import retrieval
 from db.database import DATABASE_URL, get_db
 from db.migrate import STATEMENTS, enable_vectors
 from psycopg.types.json import Jsonb
 from search.reranker import RerankerUnavailable
+from routes.access import current_user
 
 logging.disable(logging.INFO)
 QUESTION_VECTOR = [1.0] + [0.0] * 767
+ADMIN = {"id": uuid4(), "username": "tester", "role": "admin", "must_change_password": False, "by": "session"}
 
 
 def vector(similarity: float) -> list[float]:
@@ -64,6 +67,8 @@ class DatabaseTest(unittest.TestCase):
             self.cur = test_tables()
         except psycopg.OperationalError as error:
             self.skipTest(f"PostgreSQL is not reachable: {error}")
+        # the other tests are about what a logged-in admin gets; test_auth takes this out
+        self.use(patch.dict(main.app.dependency_overrides, {current_user: lambda: ADMIN}))
         self.cur.execute("SAVEPOINT before_test")
         self.addCleanup(self.cur.execute, "ROLLBACK TO SAVEPOINT before_test")
 

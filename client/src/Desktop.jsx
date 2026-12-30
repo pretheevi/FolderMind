@@ -54,7 +54,7 @@ function Clock() {
 }
 
 // `windows` are the open apps; a click brings one up, or minimizes the one on top
-export function Taskbar({ windows, activeId, onSelect, onRemoveWallpaper }) {
+export function Taskbar({ windows, activeId, onSelect, onRemoveWallpaper, user, onLogOut }) {
   // a file held over a button brings its window up, to drop the file there
   const waiting = useRef(null);
   const wait = (id) => {
@@ -86,6 +86,10 @@ export function Taskbar({ windows, activeId, onSelect, onRemoveWallpaper }) {
         ))}
       </nav>
       <ThemeMenu onRemoveWallpaper={onRemoveWallpaper} />
+      <button type="button" title={`Logged in as ${user.username}`} onClick={onLogOut} className="btn h-7 shrink-0 px-2 flex items-center gap-1.5 text-sm cursor-pointer">
+        <Icon name="logout" size={16} />
+        Log out
+      </button>
       <Clock />
     </footer>
   );

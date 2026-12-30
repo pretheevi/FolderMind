@@ -1,4 +1,7 @@
-const API_URL = 'http://127.0.0.1:8000/api';
+// the app's own address, which passes it on to the server (vite.config.js), so the
+// login cookie goes with every request, pictures and videos too
+const API_URL = '/api';
+export const SIGNED_OUT = 'foldermind-signed-out';
 
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const isJson = body && !(body instanceof FormData);
@@ -11,7 +14,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (!res.ok) {
     const detail = await res.json().then((data) => data.detail).catch(() => null);
     const reason = typeof detail === 'string' ? `: ${detail}` : '';
-    throw new Error(`${method} ${path} failed (${res.status})${reason}`);
+    if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event(SIGNED_OUT));
+    const error = new Error(`${method} ${path} failed (${res.status})${reason}`);
+    error.detail = typeof detail === 'string' ? detail : undefined;
+    throw error;
   }
   return res.status === 204 ? null : res.json();
 }

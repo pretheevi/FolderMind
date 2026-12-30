@@ -14,7 +14,8 @@ export default function ItemMenu({ menu, files, on, path = [] }) {
   const { clipboard, setClipboard } = files;
   const fromProject = !!menu.item?.project_id;
   const place = menu.type === 'folder' ? [...menu.path, menu.item] : path;
-  const add = <MenuButton icon="project" onClick={files.addProject}>Add a project</MenuButton>;
+  // only an admin may add, check or remove a project
+  const add = files.isAdmin && <MenuButton icon="project" onClick={files.addProject}>Add a project</MenuButton>;
   const paste = clipboard && takes(place, clipboard) && (
     <MenuButton icon="paste" onClick={on.paste}>Paste "{nameOf(clipboard.item)}"</MenuButton>
   );
@@ -61,9 +62,9 @@ export default function ItemMenu({ menu, files, on, path = [] }) {
           </MenuButton>
           {isProject(menu.item) && (
             <>
-              <MenuButton icon="refresh" onClick={() => files.refreshProject(menu.item)}>Check for changes</MenuButton>
+              {files.isAdmin && <MenuButton icon="refresh" onClick={() => files.refreshProject(menu.item)}>Check for changes</MenuButton>}
               <MenuButton icon="rename" onClick={() => files.rename(menu)}>Rename</MenuButton>
-              <MenuButton icon="empty" danger onClick={() => files.removeProject(menu.item)}>Remove project</MenuButton>
+              {files.isAdmin && <MenuButton icon="empty" danger onClick={() => files.removeProject(menu.item)}>Remove project</MenuButton>}
             </>
           )}
           {isProjects(menu.item) && add}
