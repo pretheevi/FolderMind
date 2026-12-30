@@ -33,12 +33,22 @@ export const inProject = (path) => path.some((folder) => folder.project_id);
 export const isProject = (item) => !!item.project_id && item.project_id === item.id;
 // The fixed folder that holds all projects, see db/projects.py
 export const isProjects = (item) => item?.id === '00000000-0000-0000-0000-0000000c0de5';
-// Where no folders can be made and nothing uploaded
-export const isLocked = (path) => inProject(path) || isProjects(path.at(-1));
+// The fixed folder that everyone reads and only editors and admins change, see db/spaces.py
+export const isShared = (item) => item?.id === '00000000-0000-0000-0000-000000005a4e';
+const isHome = (item) => !!item.owner_id && !item.parent_id; // a My Space
+let role = 'member';
+export const setRole = (value) => {
+  role = value;
+};
+// Where no folders can be made and nothing uploaded: the top, the folder of projects and,
+// for a member, all of Shared Space. The server refuses these too.
+export const isLocked = (path) =>
+  !path.length || inProject(path) || isProjects(path.at(-1)) || (role === 'member' && isShared(path[0]));
 // Whether a file or folder can be moved or copied to a place. Projects take only files.
 export const takes = (path, { type }) => !isLocked(path) || (type === 'file' && inProject(path));
 // Whether an item can be moved or deleted. In projects only files can.
-export const isMovable = ({ type, item }) => (type === 'file' || !item.project_id) && !isProjects(item);
+export const isMovable = ({ type, item }) =>
+  (type === 'file' || !item.project_id) && !isProjects(item) && !isShared(item) && !isHome(item);
 export const nameOf = (item) => item.name ?? item.display_name;
 
 export function formatSize(bytes) {

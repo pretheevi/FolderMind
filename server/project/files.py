@@ -187,7 +187,8 @@ def restore(cur, changes: Changes, item: DictRow) -> dict:
     """Put a file from the Bin back into its project, in its old folder if that is still known."""
     project_id = item["old_project_id"]
     project = _place(cur, item["old_parent_id"]) or {
-        **_place(cur, project_id), "folders": item["old_path"][2:]}  # after "Projects" and the project
+        **_place(cur, project_id),
+        "folders": item["old_path"][item["old_path"].index("Projects") + 2:]}  # after the project
     directory = _directory(project)
     try:
         os.makedirs(directory, exist_ok=True)

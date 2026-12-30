@@ -1,8 +1,11 @@
 import json
+import os
 from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
 from db.projects import Projects
+from db.spaces import viewer
+from routes.access import token_hash
 from search.rag import file_scope, db_session, find_folder
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.redact import redact
@@ -24,7 +27,7 @@ def folder_id_for(folder_path: str):
         return None
     folder_id = find_folder(folder_path)
     if folder_id is None:
-        raise ValueError(f"No folder at {folder_path!r}. Use a path such as /Work/Projects.")
+        raise ValueError(f"No folder at {folder_path!r}. Use a path such as /Shared Space/Work.")
     return folder_id
 
 
@@ -216,7 +219,7 @@ def list_projects() -> str:
     """List the project folders FolderMind follows: their folder on disk, how many files
     they have and whether all changes are searchable yet (waiting is 0). media_waiting counts pictures,
     recordings, videos and documents with pictures that are still to be read. Search one with
-    folder_path="/Projects/<name>", or all with "/Projects". Files are edited in the folder on disk, not here."""
+    folder_path="/Shared Space/Projects/<name>", or all with "/Shared Space/Projects". Files are edited in the folder on disk, not here."""
     with db_session() as cur:
         projects = Projects(cur).all()
     return json.dumps([
@@ -226,7 +229,23 @@ def list_projects() -> str:
     ], ensure_ascii=False)
 
 
+def sign_in() -> None:
+    """With FOLDERMIND_TOKEN, an API token made in the app, the tools see what its user
+    sees. Without one they see only Shared Space."""
+    token = os.getenv("FOLDERMIND_TOKEN", "")
+    if not token:
+        return
+    with db_session() as cur:
+        user = cur.execute(
+            """SELECT u.id, u.role FROM api_tokens t JOIN users u ON u.id = t.user_id
+               WHERE t.token_hash = %s AND u.active;""", (token_hash(token),)).fetchone()
+    if not user:
+        raise SystemExit("FOLDERMIND_TOKEN is not a valid API token.")
+    viewer.set(user)
+
+
 if __name__ == "__main__":
+    sign_in()
     import_libraries()  # must come first, see there
     picture.import_libraries()
     mcp.run()  # talks to the desktop app over stdin/stdout

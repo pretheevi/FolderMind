@@ -10,9 +10,10 @@ const SIZE = 1000; // the map's own units
 const COLOURS = ['#6cb6ff', '#ffb45e', '#7ee2a8', '#ff7eb6', '#c6a0ff', '#ffe66d', '#5eead4', '#ff8a80'];
 const OTHER = '#c9d1e0';
 
-// the top folder a file is in, and for a project its name
+// the top folder a file is in, and for a project its name. "Shared Space" is left out, or
+// nearly every file would have one colour.
 const groupOf = (file) => {
-  const [top, second] = file.folder_path.split('/').filter(Boolean);
+  const [top, second] = file.folder_path.replace(/^\/Shared Space/, '').split('/').filter(Boolean);
   return top === 'Projects' && second ? second : top ?? '/';
 };
 const at = (file) => ({ x: 40 + file.x * (SIZE - 80), y: 40 + file.y * (SIZE - 80) });

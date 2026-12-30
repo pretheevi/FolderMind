@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, SIGNED_OUT } from './api';
+import { api, setRole, SIGNED_OUT } from './api';
 import App from './App';
 import LoginScreen from './LoginScreen';
 import { clearDesktop, recall, remember } from './saved';
@@ -49,6 +49,7 @@ export default function AuthGate() {
 
   if (!status) return <Message error={!!error}>{error ? `FolderMind cannot reach its server. ${error}` : 'Loading…'}</Message>;
   const { setup, user } = status;
+  if (user) setRole(user.role);
   if (!user) return <LoginScreen key="out" screen={setup ? 'setup' : 'login'} onDone={signedIn} />;
   if (user.must_change_password) return <LoginScreen key="password" screen="password" onDone={signedIn} onLogOut={logOut} />;
   return <App key={user.id} user={user} onLogOut={logOut} />;

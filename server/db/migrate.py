@@ -7,6 +7,7 @@ import psycopg
 
 from db.bin import BIN_ID
 from db.database import DATABASE_URL, get_db
+from db.spaces import adopt
 from db.projects import PROJECTS_ID
 from project.disk import BINARY_DOCUMENTS, MAX_READ_BYTES, MEDIA_BYTES
 
@@ -211,6 +212,10 @@ STATEMENTS = [
         made_at timestamptz NOT NULL DEFAULT now()
     )
     """,
+    # whose My Space a folder is, and a binned item was in, see db/spaces.py
+    "ALTER TABLE folders ADD COLUMN IF NOT EXISTS owner_id uuid",
+    "ALTER TABLE bin_items ADD COLUMN IF NOT EXISTS owner_id uuid",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_folders_home ON folders (owner_id) WHERE parent_id IS NULL",
     # accounts, see routes/auth.py; only hashes of passwords and tokens are saved
     """
     CREATE TABLE IF NOT EXISTS users (
@@ -275,3 +280,4 @@ def migrate() -> None:
     with contextmanager(get_db)() as cur:
         for statement in STATEMENTS:
             cur.execute(statement)
+        adopt(cur)  # Shared Space, see db/spaces.py

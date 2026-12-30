@@ -16,7 +16,7 @@ ITEMS_SQL = """
     SELECT COALESCE(b.file_id, b.folder_id) AS id,
            CASE WHEN b.file_id IS NULL THEN 'folder' ELSE 'file' END AS type,
            COALESCE(f.display_name, d.name) AS name,
-           b.old_path, b.old_parent_id, b.old_project_id, b.deleted_at, f.size_bytes
+           b.old_path, b.old_parent_id, b.old_project_id, b.deleted_at, b.owner_id, f.size_bytes
     FROM bin_items b
     LEFT JOIN files f ON f.id = b.file_id
     LEFT JOIN folders d ON d.id = b.folder_id
@@ -42,12 +42,18 @@ class Bin:
         ).fetchone() is not None
 
     def items(self) -> list[DictRow]:
-        return self.db.execute(f"{ITEMS_SQL} ORDER BY b.deleted_at DESC, name;").fetchall()
+        """What the viewer may see: shared items and their own."""
+        from db import spaces
+        return self.db.execute(
+            f"{ITEMS_SQL} WHERE b.owner_id IS NULL OR b.owner_id = {spaces.mine()} "
+            "ORDER BY b.deleted_at DESC, name;").fetchall()
 
     def take(self, item_id: UUID) -> DictRow | None:
         """One item, locked so it cannot be restored and deleted at the same time."""
+        from db import spaces
         return self.db.execute(
-            f"{ITEMS_SQL} WHERE b.file_id = %(id)s OR b.folder_id = %(id)s FOR UPDATE OF b;",
+            f"{ITEMS_SQL} WHERE (b.file_id = %(id)s OR b.folder_id = %(id)s) "
+            f"AND (b.owner_id IS NULL OR b.owner_id = {spaces.mine()}) FOR UPDATE OF b;",
             {"id": item_id},
         ).fetchone()
 
@@ -73,9 +79,12 @@ class Bin:
             """,
             (parent_id,),
         ).fetchall()
+        from db import spaces
         self.db.execute(
-            f"INSERT INTO bin_items ({column}, old_parent_id, old_project_id, old_path) VALUES (%s, %s, %s, %s);",
-            (item_id, parent_id, project_id, [row["name"] for row in names]),
+            f"""INSERT INTO bin_items ({column}, old_parent_id, old_project_id, old_path, owner_id)
+                VALUES (%s, %s, %s, %s, %s);""",
+            (item_id, parent_id, project_id, [row["name"] for row in names],
+             spaces.owner_of_folder(self.db, parent_id)),
         )
 
     def forget(self, item_id: UUID) -> None:
@@ -91,7 +100,10 @@ class Bin:
             return None
         parent_id = item["old_parent_id"]
         if item["old_path"] and (parent_id is None or self.holds(parent_id)):
-            parent_id = self._folder_at(item["old_path"])
+            parent_id = self._folder_at(item["old_path"], item["owner_id"])
+        from db import spaces
+        if parent_id is None and spaces.exist(self.db):  # such as after its project was removed
+            parent_id = spaces.home(self.db, item["owner_id"]) if item["owner_id"] else spaces.SHARED_ID
 
         name = self.free_name(item["type"], item["name"], parent_id)
         if item["type"] == "file":
@@ -103,13 +115,16 @@ class Bin:
         self.forget(item_id)
         return {"id": item_id, "type": item["type"], "name": name, "folder_id": parent_id}
 
-    def _folder_at(self, names: list[str]) -> UUID | None:
+    def _folder_at(self, names: list[str], owner_id: UUID | None) -> UUID | None:
         folder_id = None
+        if owner_id:  # the first name is that user's own space
+            from db import spaces
+            folder_id, names = spaces.home(self.db, owner_id), names[1:]
         for name in names:
             row = self.db.execute(
                 """SELECT id FROM folders
                    WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s
-                     AND project_id IS NULL
+                     AND project_id IS NULL AND owner_id IS NULL
                    ORDER BY created_at LIMIT 1;""",
                 (name, folder_id, BIN_ID),
             ).fetchone() or self.db.execute(

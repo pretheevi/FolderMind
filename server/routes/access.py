@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 
 from db.database import DB, get_db
+from db.spaces import viewer
 
 COOKIE = "foldermind_session"
 SESSION_DAYS = 7
@@ -70,6 +71,12 @@ def current_user(user: dict = Depends(signed_in)) -> dict:
     """What every endpoint but those for logging in asks for."""
     if user["must_change_password"]:
         raise HTTPException(status_code=403, detail="Choose a new password first")
+    return user
+
+
+async def as_viewer(user: dict = Depends(current_user)) -> dict:
+    """Queries then show what this user may see. Async, so that the endpoint gets it too."""
+    viewer.set(user)
     return user
 
 

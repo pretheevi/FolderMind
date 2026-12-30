@@ -15,6 +15,7 @@ from db.file_folder_query import FileFolderHandler
 from db.projects import Projects
 from routes.bin import refuse_if_in_bin
 from routes.projects import refuse_if_in_project
+from routes.spaces import change_folder, refuse_fixed, target
 
 
 # ---------- Schemas ----------
@@ -72,9 +73,11 @@ router = APIRouter()
 # 1. Create a new folder
 @router.post("/")
 def create_folder(folder: FolderCreate, db: DB = Depends(get_db)):
-    refuse_if_in_bin(db, folder.parent_id)
-    refuse_if_in_project(db, folder.parent_id)
-    return FileFolderHandler(db).create_folder(folder.name, folder.parent_id)
+    parent_id = target(db, folder.parent_id)
+    change_folder(db, parent_id)
+    refuse_if_in_bin(db, parent_id)
+    refuse_if_in_project(db, parent_id)
+    return FileFolderHandler(db).create_folder(folder.name, parent_id)
 
 # A folder and everything in it, as one zip file. Like a single file, nothing is masked.
 @router.get("/{folder_id}/download")
@@ -96,6 +99,8 @@ def download_folder(folder_id: UUID, db: DB = Depends(get_db)):
 # 2. Rename a folder
 @router.patch("/{folder_id}/rename")
 def rename_folder(folder_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
+    refuse_fixed(require_row(FileFolderHandler(db).get_folder(folder_id), "Folder"))
+    change_folder(db, folder_id)
     refuse_if_in_bin(db, folder_id)
     if not Projects(db).get(folder_id):  # a project may have another name here than on disk
         refuse_if_in_project(db, folder_id)
@@ -107,17 +112,23 @@ def rename_folder(folder_id: UUID, body: RenameRequest, db: DB = Depends(get_db)
 def move_folder(folder_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     if folder_id == body.target_folder_id:
         raise HTTPException(status_code=400, detail="Cannot move a folder into itself")
+    refuse_fixed(require_row(FileFolderHandler(db).get_folder(folder_id), "Folder"))
+    destination = target(db, body.target_folder_id)
+    change_folder(db, folder_id)
+    change_folder(db, destination)
     refuse_if_in_bin(db, folder_id)
-    refuse_if_in_bin(db, body.target_folder_id)
+    refuse_if_in_bin(db, destination)
     refuse_if_in_project(db, folder_id)
-    refuse_if_in_project(db, body.target_folder_id)
-    row = FileFolderHandler(db).move_folder(folder_id, body.target_folder_id)
+    refuse_if_in_project(db, destination)
+    row = FileFolderHandler(db).move_folder(folder_id, destination)
     return require_row(row, "Folder")
 
 # 4. Move a folder and everything in it to the Bin
 @router.delete("/{folder_id}")
 def delete_folder(folder_id: UUID, db: DB = Depends(get_db)):
     folder = require_row(FileFolderHandler(db).get_folder(folder_id), "Folder")
+    refuse_fixed(folder)
+    change_folder(db, folder_id)
     refuse_if_in_bin(db, folder_id)
     refuse_if_in_project(db, folder_id)
     Bin(db).put_folder(folder)

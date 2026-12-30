@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import psycopg
 from psycopg.rows import DictRow
 
+from db import spaces
 from db.bin import BIN_ID
 from db.projects import PROJECTS_ID
 
@@ -25,10 +26,10 @@ class FileFolderHandler:
 
     def list_items(self, folder_id: UUID | None) -> dict[str, list[DictRow]]:
         folders = self.db.execute(
-            """SELECT * FROM folders
-               WHERE parent_id IS NOT DISTINCT FROM %s AND id <> %s
-               ORDER BY id <> %s, name;""",  # the fixed folder first
-            (folder_id, BIN_ID, PROJECTS_ID),
+            f"""SELECT * FROM folders
+               WHERE parent_id IS NOT DISTINCT FROM %s AND id <> %s AND {spaces.top_level()}
+               ORDER BY id <> %s, owner_id IS NULL, id <> %s, name;""",  # the fixed folders first
+            (folder_id, BIN_ID, spaces.SHARED_ID, PROJECTS_ID),
         ).fetchall()
         files = self.db.execute(
             "SELECT * FROM files WHERE folder_id IS NOT DISTINCT FROM %s ORDER BY display_name;",
@@ -55,10 +56,12 @@ class FileFolderHandler:
         ).fetchone()
 
     def get_file(self, file_id: UUID) -> DictRow | None:
-        return self.db.execute(
+        """None also for another user's file."""
+        file = self.db.execute(
             "SELECT * FROM files WHERE id = %s;",
             (file_id,),
         ).fetchone()
+        return file if file and spaces.may_see(spaces.owner_of_file(self.db, file)) else None
 
     def rename_folder(self, folder_id: UUID, name: str) -> DictRow | None:
         return self.db.execute(
@@ -181,12 +184,14 @@ class FileFolderHandler:
                 "UPDATE document_chunks SET picture_id = %(copy)s "
                 "WHERE file_id = %(new)s AND picture_id = %(picture)s;", both)
 
-    def files_with_paths(self) -> list[DictRow]:
-        """Every file that is not in the Bin, with the path of its folder."""
+    def files_with_paths(self, everyone: bool = False) -> list[DictRow]:
+        """Every file that is not in the Bin and that the viewer may see, with the path
+        of its folder. `everyone` is for the File Map, which is made for all users."""
+        seen = "TRUE" if everyone else spaces.top_level()
         return self.db.execute(
-            """
+            f"""
             WITH RECURSIVE tree AS (
-                SELECT id, '/' || name AS path FROM folders WHERE parent_id IS NULL AND id <> %s
+                SELECT id, '/' || name AS path FROM folders WHERE parent_id IS NULL AND id <> %s AND {seen}
                 UNION ALL
                 SELECT f.id, t.path || '/' || f.name FROM folders f JOIN tree t ON f.parent_id = t.id
             )
@@ -219,7 +224,9 @@ class FileFolderHandler:
         ).fetchall()
 
     def get_folder(self, folder_id: UUID) -> DictRow | None:
-        return self.db.execute(
+        """None also for another user's folder."""
+        folder = self.db.execute(
             "SELECT * FROM folders WHERE id = %s;",
             (folder_id,),
         ).fetchone()
+        return folder if folder and spaces.may_see(spaces.owner_of_folder(self.db, folder_id)) else None

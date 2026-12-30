@@ -19,6 +19,7 @@ from routes.bin import refuse_if_in_bin
 from project import files as project_files
 from project.files import storage_path
 from routes.projects import changing_files, refuse_if_in_project, refuse_projects_folder
+from routes.spaces import change_file, change_folder, target
 from search.rag import index_file_in_background
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
 from document.sheet_report import sheet_report
@@ -59,13 +60,18 @@ def get_live_file(file_id: UUID, db: DB):
 def get_own_file(file_id: UUID, db: DB):
     """A live file that FolderMind may change, so not one of a project."""
     file = get_live_file(file_id, db)
+    change_file(db, file)
     refuse_if_in_project(db, file["project_id"])
     return file
 
 
-def refuse_target(db: DB, folder_id: UUID | None) -> None:
+def refuse_target(db: DB, folder_id: UUID | None) -> UUID | None:
+    """The folder to upload into, if the user may."""
+    folder_id = target(db, folder_id)
+    change_folder(db, folder_id)
     refuse_if_in_bin(db, folder_id)
     refuse_if_in_project(db, folder_id)
+    return folder_id
 
 
 def remove_from_disk(path: str) -> None:
@@ -78,7 +84,7 @@ MAX_VIDEO_MB = 500
 
 @router.post("/upload")
 def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...), folder_id: Optional[UUID] = Form(None), db: DB = Depends(get_db),):
-    refuse_target(db, folder_id)
+    folder_id = refuse_target(db, folder_id)
     file_id = uuid4()
     # keep only the last part, in case a client sends "Folder/Sub/file.txt"
     filename = os.path.basename((file.filename or "").replace("\\", "/")) or "untitled"
@@ -275,24 +281,29 @@ def rename_file(file_id: UUID, body: RenameRequest, db: DB = Depends(get_db)):
 
 @router.patch("/{file_id}/move")
 def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
-    refuse_if_in_bin(db, body.target_folder_id)
-    refuse_projects_folder(body.target_folder_id)
+    destination = target(db, body.target_folder_id)
+    change_folder(db, destination)
+    refuse_if_in_bin(db, destination)
+    refuse_projects_folder(destination)
     with changing_files(db) as changes:
         file = get_live_file(file_id, db)
-        if file["project_id"] or Projects(db).holds(body.target_folder_id):  # a real file moves too
-            return project_files.move(db, changes, file, body.target_folder_id)
-        return FileFolderHandler(db).move_file(file_id, body.target_folder_id)
+        change_file(db, file)
+        if file["project_id"] or Projects(db).holds(destination):  # a real file moves too
+            return project_files.move(db, changes, file, destination)
+        return FileFolderHandler(db).move_file(file_id, destination)
 
 
 # 6. Copy a file (duplicates DB row + disk file + existing vector chunks)
 @router.post("/{file_id}/copy")
 def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     handler = FileFolderHandler(db)
-    refuse_if_in_bin(db, body.target_folder_id)
-    refuse_projects_folder(body.target_folder_id)
-    if Projects(db).holds(body.target_folder_id):
+    destination = target(db, body.target_folder_id)
+    change_folder(db, destination)
+    refuse_if_in_bin(db, destination)
+    refuse_projects_folder(destination)
+    if Projects(db).holds(destination):
         with changing_files(db) as changes:
-            return project_files.copy(db, changes, get_live_file(file_id, db), body.target_folder_id)
+            return project_files.copy(db, changes, get_live_file(file_id, db), destination)
     original = get_live_file(file_id, db)
 
     new_id = uuid4()
@@ -304,7 +315,7 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     new_file = handler.copy_file(
         new_id,
         original,
-        body.target_folder_id,
+        destination,
         new_disk_path,
     )
     return new_file
@@ -315,6 +326,7 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
 def delete_file(file_id: UUID, db: DB = Depends(get_db)):
     with changing_files(db) as changes:
         file = get_live_file(file_id, db)
+        change_file(db, file)
         if file["project_id"]:
             project_files.put_in_bin(db, changes, file)
         else:

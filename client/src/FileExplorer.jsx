@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatDate, formatSize, inProject, isLocked, isProject, isProjects, nameOf, takes } from './api';
+import { formatDate, formatSize, inProject, isLocked, isProject, isProjects, isShared, nameOf, takes } from './api';
 import BinList from './BinList';
 import { dragItem, dropPlace } from './dragDrop';
 import ItemMenu from './ItemMenu';
@@ -167,7 +167,7 @@ export default function FileExplorer({ files, onOpenFile }) {
             <IconButton icon="folderNew" label="New folder" disabled={locked} onClick={actions.newFolder} />
             <IconButton icon="upload" label="Upload files" disabled={locked || !!files.progress} onClick={actions.uploadFiles} />
             <IconButton icon="folderUp" label="Upload folder" disabled={locked || !!files.progress} onClick={actions.uploadFolder} />
-            {files.isAdmin && (!path.length || isProjects(path.at(-1))) && <IconButton icon="project" label="Add a project" disabled={!!files.progress} onClick={files.addProject} />}
+            {files.isAdmin && (!path.length || isProjects(path.at(-1)) || (path.length === 1 && isShared(path[0]))) && <IconButton icon="project" label="Add a project" disabled={!!files.progress} onClick={files.addProject} />}
           </>
         )}
         <IconButton icon="refresh" label="Refresh" onClick={files.reload} />

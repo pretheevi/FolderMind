@@ -3,9 +3,10 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 from uuid import UUID
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from db import spaces
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
 from db.migrate import migrate
@@ -13,7 +14,7 @@ from project import media, watcher
 from search import map_builder
 from search.reranker import reranker
 from routes import auth, bin, files, folders, preview, projects, search, test_runs, file_map
-from routes.access import current_user
+from routes.access import as_viewer
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,11 +56,15 @@ class InitializeServerAndDatabase:
         # logging in, the only part that is open to anyone
         self.api.include_router(prefix="/auth", router=auth.router)
         # everything else asks who it is
-        private = APIRouter(dependencies=[Depends(current_user)])
+        private = APIRouter(dependencies=[Depends(as_viewer)])
 
         # 1. List folders & files inside a folder (or root if folder_id is omitted)
         @private.get("/items")
         def list_items(folder_id: Optional[UUID] = None, db: DB = Depends(get_db)):
+            if folder_id and not spaces.may_see(spaces.owner_of_folder(db, folder_id)):
+                raise HTTPException(status_code=404, detail="Folder not found")
+            if not folder_id and spaces.viewer_id() and spaces.exist(db):
+                spaces.home(db, spaces.viewer_id())
             return FileFolderHandler(db).list_items(folder_id)
 
         # 2. File routes

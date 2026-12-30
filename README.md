@@ -296,8 +296,21 @@ Keep the token in an environment variable, not in a file that is committed.
 | `GET`, `POST /auth/users`, `PATCH /auth/users/{id}` | Admins: users, roles and temporary passwords |
 
 The roles are `admin`, `editor` and `member`. An admin manages users and projects.
-Editors and members can do the same things so far: every user sees and changes the
-same files. The MCP server reads the database itself and asks for no login.
+
+### Shared Space and My Space
+
+| Folder | Who sees it | Who changes it |
+|---|---|---|
+| **Shared Space**, with the projects | Every user | Editors and admins |
+| **My Space** | Its owner only, not even an admin | Its owner |
+
+The same holds for search, counting, the File Map, the Bin and downloads. Members can
+copy a shared file into their My Space, and every user can mark test results. Something
+made or uploaded without a folder goes into My Space. Whoever controls the server or
+the database can still read every file.
+
+The MCP server reads the database itself. It sees only Shared Space, unless
+`FOLDERMIND_TOKEN` holds an API token; then it sees what that user sees.
 
 ### Folders and files
 

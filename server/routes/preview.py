@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from db.database import DB, get_db
+from db.file_folder_query import FileFolderHandler
 from document.redact import redact
 
 router = APIRouter()
@@ -14,9 +15,16 @@ def _column_order(name: str) -> tuple:
     return (name != "Section", len(name), name)
 
 
+def require_file(db: DB, file_id: UUID) -> None:
+    if not FileFolderHandler(db).get_file(file_id):
+        raise HTTPException(status_code=404, detail="File not found")
+
+
 @router.get("/{file_id}/sheets")
 def list_sheets(file_id: UUID, db: DB = Depends(get_db)):
     """Empty when the file was uploaded before rows were saved."""
+    if db.execute("SELECT 1 FROM files WHERE id = %s;", (file_id,)).fetchone():
+        require_file(db, file_id)
     return db.execute(
         """
         SELECT s.position, s.name, s.hidden, s.header_rows,
@@ -30,6 +38,7 @@ def list_sheets(file_id: UUID, db: DB = Depends(get_db)):
 @router.get("/{file_id}/sheets/{position}/rows")
 def sheet_rows(file_id: UUID, position: int, offset: int = Query(0, ge=0),
                limit: int = Query(100, ge=1, le=500), db: DB = Depends(get_db)):
+    require_file(db, file_id)
     sheet = db.execute(
         "SELECT id, columns FROM sheets WHERE file_id = %s AND position = %s;",
         (file_id, position),

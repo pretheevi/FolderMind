@@ -3,10 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from db import spaces
 from db.bin import Bin
 from db.database import DB, get_db
 from project import files as project_files
 from routes.projects import changing_files
+from routes.spaces import require_change
 
 router = APIRouter()
 
@@ -36,6 +38,7 @@ def restore_item(item_id: UUID, db: DB = Depends(get_db)):
         item = Bin(db).take(item_id)
         if not item:
             raise HTTPException(status_code=404, detail="Not in the Bin")
+        require_change(item["owner_id"])
         if item["old_project_id"]:
             return project_files.restore(db, changes, item)
         return Bin(db).restore(item_id)
@@ -44,6 +47,8 @@ def restore_item(item_id: UUID, db: DB = Depends(get_db)):
 # `not_deleted` names files that another program holds open; they stay in the Bin
 @router.delete("/{item_id}")
 def delete_item(item_id: UUID, db: DB = Depends(get_db)):
+    if item := Bin(db).take(item_id):
+        require_change(item["owner_id"])
     kept = Bin(db).delete(item_id)
     if kept is None:
         raise HTTPException(status_code=404, detail="Not in the Bin")
@@ -52,5 +57,7 @@ def delete_item(item_id: UUID, db: DB = Depends(get_db)):
 
 @router.delete("")
 def empty_bin(db: DB = Depends(get_db)):
-    kept = [name for item in Bin(db).items() for name in Bin(db).delete(item["id"]) or []]
+    # members empty only what is their own
+    kept = [name for item in Bin(db).items() if spaces.may_change(item["owner_id"])
+            for name in Bin(db).delete(item["id"]) or []]
     return {"status": "partly deleted" if kept else "deleted", "not_deleted": kept}

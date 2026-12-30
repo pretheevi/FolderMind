@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from psycopg.errors import UniqueViolation
 
+from db import spaces
 from db.database import DB, get_db
 from routes.access import (COOKIE, SESSION_DAYS, admin_in_the_app, check_password, hash_password, in_the_app,
                            same_origin, signed_in, token_hash)
@@ -65,10 +66,13 @@ def public(db: DB, user_id: UUID) -> dict:
 def add_user(db: DB, username: str, password: str, role: str, temporary: bool) -> UUID:
     try:
         with db.connection.transaction():
-            return db.execute(
+            user_id = db.execute(
                 """INSERT INTO users (username, password_hash, role, must_change_password)
                    VALUES (%s, %s, %s, %s) RETURNING id;""",
                 (username.lower(), hash_password(password), role, temporary)).fetchone()["id"]
+            if spaces.exist(db):
+                spaces.home(db, user_id)
+            return user_id
     except UniqueViolation:
         raise HTTPException(status_code=409, detail="That user name is taken") from None
 

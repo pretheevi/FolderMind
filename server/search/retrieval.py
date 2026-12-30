@@ -17,6 +17,7 @@ from uuid import UUID
 from document.audio import clock
 from search.rag import file_scope, db_session, embed_texts
 from db.bin import BIN_ID
+from db.spaces import top_level
 from search.reranker import RerankerUnavailable, reranker
 
 logger = logging.getLogger("uvicorn.error")
@@ -116,7 +117,8 @@ def folder_in_question(question: str, cur) -> UUID | None:
         if not name:
             continue
         row = cur.execute(
-            "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s;",
+            "SELECT id FROM folders WHERE name = %s AND parent_id IS NOT DISTINCT FROM %s AND id <> %s "
+            f"AND {top_level()};",
             (name, folder, BIN_ID),
         ).fetchone()
         if not row:
