@@ -160,22 +160,44 @@ def fill_sheet(sheet, header_rows: list[int], results: list[dict]) -> None:
             write(row, notes, result["note"])
 
 
-# A copy of the Excel file with the results filled in
-@router.get("/{file_id}/export")
-def export_results(file_id: UUID, db: DB = Depends(get_db)):
+def keep_only(workbook, name: str, path: str) -> None:
+    """Remove every other sheet. A formula that reads another sheet becomes the value Excel last showed."""
+    sheet = workbook[name]
+    across = [cell for row in sheet.iter_rows() for cell in row
+              if cell.data_type == "f" and "!" in str(cell.value)]
+    if across:
+        values = openpyxl.load_workbook(path, data_only=True)[name]
+        for cell in across:
+            cell.value = values[cell.coordinate].value
+    for other in workbook.worksheets:
+        if other is not sheet:
+            workbook.remove(other)
+    sheet.sheet_state = "visible"
+    workbook.active = 0
+
+
+# A copy of one sheet of the Excel file, with the results filled in
+@router.get("/{file_id}/sheets/{position}/export")
+def export_results(file_id: UUID, position: int, db: DB = Depends(get_db)):
     file = live_file(file_id, db)
+    sheet = db.execute("SELECT name, header_rows FROM sheets WHERE file_id = %s AND position = %s;",
+                       (file_id, position)).fetchone()
+    if not sheet:
+        raise HTTPException(status_code=404, detail="Sheet not found")
     try:
         workbook = openpyxl.load_workbook(file["disk_path"])
+        if sheet["name"] not in workbook.sheetnames:
+            raise HTTPException(status_code=404, detail="The sheet is not in the file any more.")
+        keep_only(workbook, sheet["name"], file["disk_path"])
     except OSError as error:
         raise HTTPException(status_code=404, detail="The stored file is missing.") from error
-    for sheet in db.execute("SELECT name, header_rows FROM sheets WHERE file_id = %s;", (file_id,)).fetchall():
-        results = db.execute("SELECT * FROM test_results WHERE file_id = %s AND sheet_name = %s;",
-                             (file_id, sheet["name"])).fetchall()
-        if results and sheet["name"] in workbook.sheetnames:
-            fill_sheet(workbook[sheet["name"]], sheet["header_rows"] or [], results)
+    results = db.execute("SELECT * FROM test_results WHERE file_id = %s AND sheet_name = %s;",
+                         (file_id, sheet["name"])).fetchall()
+    if results:
+        fill_sheet(workbook[sheet["name"]], sheet["header_rows"] or [], results)
     out = io.BytesIO()
     workbook.save(out)
-    stem = file["display_name"].rsplit(".", 1)[0]
-    name = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in f"{stem}-results.xlsx")
+    stem = f"{file['display_name'].rsplit('.', 1)[0]}-{sheet['name']}-results.xlsx"
+    name = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in stem)
     return Response(out.getvalue(), media_type=XLSX,
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

@@ -20,7 +20,7 @@ export const fileUrl = (fileId) => `${API_URL}/files/${fileId}/content`;
 export const folderZipUrl = (folderId) => `${API_URL}/folders/${folderId}/download`;
 export const isVideo = (name) => /\.(mp4|m4v|mov|webm|mkv)$/i.test(name);
 export const isImage = (name) => /\.(png|jpe?g|webp|gif)$/i.test(name);
-export const testExportUrl = (fileId) => `${API_URL}/test-runs/${fileId}/export`;
+export const testExportUrl = (fileId, position) => `${API_URL}/test-runs/${fileId}/sheets/${position}/export`;
 export const pictureUrl = (picture) => `${API_URL}/files/${picture.file_id}/pictures/${picture.picture_id}`;
 export const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}` : '/items');
 export const inProject = (path) => path.some((folder) => folder.project_id);

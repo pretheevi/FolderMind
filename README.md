@@ -315,7 +315,7 @@ a folder inside a project give a 409. A search result from a project has the rea
 | `GET /test-runs` | Excel sheets that have rows |
 | `GET /test-runs/{file_id}/sheets/{position}` | The cases and their results |
 | `PUT /test-runs/{file_id}/sheets/{position}/rows/{row}` | Save a result: `status`, `note` |
-| `GET /test-runs/{file_id}/export` | A copy of the file with the results |
+| `GET /test-runs/{file_id}/sheets/{position}/export` | A copy of that sheet with the results |
 
 ### Preview
 
@@ -463,7 +463,7 @@ resize it, and double-click the title bar for full size and back.
 - **File Explorer:** one folder at a time with big icons, an address bar and the Bin.
   Double-click a file to open it in FolderMind RAG.
 - **Test Runner:** the rows of any Excel sheet, one at a time, also opened from the file's menu, on the sheet last seen in the preview. Mark each one
-  Pass, Fail or NA with a note, and download a copy of the file with the results filled in.
+  Pass, Fail or NA with a note, and download a copy of that sheet with the results filled in.
   The uploaded file is not changed; the copy may lose drawings that Excel shapes hold.
 - **Wallpaper:** an image file's menu has **Set as wallpaper**. Remove it there or under
   **Theme**.

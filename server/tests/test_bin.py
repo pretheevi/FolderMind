@@ -86,6 +86,7 @@ class BinApi(DatabaseTest):
         book.active.title = "Cases"
         book.active.append(["TC_ID", "Test Cases", "Actual Result - Status", "AutomationStatus"])
         book.active.append(["T-1", "Log in", "Not Executed", "NA"])
+        book.create_sheet("Other").append(["not downloaded"])
         book.save(path)
         sheet = self.cur.execute(
             """INSERT INTO sheets (file_id, name, position, header_rows, columns)
@@ -101,9 +102,11 @@ class BinApi(DatabaseTest):
         [case] = self.call("GET", f"/test-runs/{file_id}/sheets/1")["cases"]
         self.assertEqual((case["title"], case["status"], case["note"]), ("Log in", "FAIL", "=1+1"))
 
-        reply = self.client.get(f"/api/test-runs/{file_id}/export")
-        self.assertIn("cases-results.xlsx", reply.headers["content-disposition"])
-        filled = openpyxl.load_workbook(io.BytesIO(reply.content))["Cases"]
+        reply = self.client.get(f"/api/test-runs/{file_id}/sheets/1/export")
+        self.assertIn("cases-Cases-results.xlsx", reply.headers["content-disposition"])
+        downloaded = openpyxl.load_workbook(io.BytesIO(reply.content))
+        self.assertEqual(downloaded.sheetnames, ["Cases"])
+        filled = downloaded["Cases"]
         self.assertEqual([c.value for c in filled[2]], ["T-1", "Log in", "FAIL", "NA", "=1+1"])
         self.assertEqual(filled["E2"].data_type, "s")
         self.assertEqual(openpyxl.load_workbook(path)["Cases"]["C2"].value, "Not Executed")
@@ -125,7 +128,7 @@ class BinApi(DatabaseTest):
         self.assertEqual((case["id"], case["title"], case["fields"][1]),
                          ("Row 2", "Login", {"name": "Owner", "text": "QE"}))
         self.client.put(f"/api/test-runs/{file_id}/sheets/1/rows/2", json={"status": "PASS"})
-        filled = openpyxl.load_workbook(io.BytesIO(self.client.get(f"/api/test-runs/{file_id}/export").content))
+        filled = openpyxl.load_workbook(io.BytesIO(self.client.get(f"/api/test-runs/{file_id}/sheets/1/export").content))
         self.assertEqual([c.value for c in filled["List"][2]], ["Login", "QE", "PASS"])
 
     def test_videos_are_listed_with_their_folder(self):

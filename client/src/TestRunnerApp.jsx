@@ -108,7 +108,7 @@ export default function TestRunnerApp({ files, chosen, onChoose }) {
   };
 
   // after the last save, so that it is in the copy
-  const download = () => saving.current.then(() => window.open(testExportUrl(run.file_id), '_blank'));
+  const download = () => saving.current.then(() => window.open(testExportUrl(run.file_id, run.position), '_blank'));
 
   if (runs?.length === 0) return <Message>No sheets yet. Upload an Excel file.</Message>;
 
