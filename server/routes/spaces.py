@@ -24,7 +24,8 @@ def change_file(db: DB, file: dict) -> None:
 
 def refuse_fixed(folder: dict) -> None:
     """Shared Space and a My Space stay where and what they are."""
-    if folder["id"] == spaces.SHARED_ID or (folder["owner_id"] and folder["parent_id"] is None):
+    if (folder["id"] == spaces.SHARED_ID or folder["holds_projects"]
+            or (folder["owner_id"] and folder["parent_id"] is None)):
         raise HTTPException(status_code=409, detail=f"{folder['name']} is a fixed folder")
 
 

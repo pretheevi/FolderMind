@@ -25,13 +25,14 @@ function Field({ label, ...props }) {
 }
 
 // The window in front of the desktop. `onDone(user)` when the server has accepted it.
-export default function LoginScreen({ screen, onDone, onLogOut }) {
+export default function LoginScreen({ screen, needsKey, onDone, onLogOut }) {
   const { title, button, path, note } = SCREENS[screen];
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [chosen, setChosen] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
+  const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const choosing = screen !== 'login'; // a new password, typed twice
 
@@ -42,7 +43,7 @@ export default function LoginScreen({ screen, onDone, onLogOut }) {
     setBusy(true);
     setError('');
     try {
-      const body = screen === 'password' ? { current: password, password: chosen } : { username, password };
+      const body = screen === 'password' ? { current: password, password: chosen } : { username, password, setup_key: key };
       onDone(await api(path, { method: 'POST', body }));
     } catch (err) {
       setError(err.detail ?? err.message);
@@ -59,6 +60,9 @@ export default function LoginScreen({ screen, onDone, onLogOut }) {
         </div>
         <form onSubmit={submit} className="p-4 flex flex-col gap-3">
           {note && <p className="m-0 text-xs leading-relaxed text-[var(--text-2)]">{note}</p>}
+          {screen === 'setup' && needsKey && (
+            <Field label="Setup key of the server" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
+          )}
           {screen !== 'password' && (
             <Field label="User name" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
           )}

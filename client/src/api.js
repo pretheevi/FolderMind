@@ -4,7 +4,7 @@ const API_URL = '/api';
 export const SIGNED_OUT = 'foldermind-signed-out';
 
 export async function api(path, { method = 'GET', body, signal } = {}) {
-  const isJson = body && !(body instanceof FormData);
+  const isJson = body && !(body instanceof FormData) && !(body instanceof Blob);
   const res = await fetch(`${API_URL}${path}`, {
     method,
     signal,
@@ -32,7 +32,7 @@ export const itemsPath = (folderId) => (folderId ? `/items?folder_id=${folderId}
 export const inProject = (path) => path.some((folder) => folder.project_id);
 export const isProject = (item) => !!item.project_id && item.project_id === item.id;
 // The fixed folder that holds all projects, see db/projects.py
-export const isProjects = (item) => item?.id === '00000000-0000-0000-0000-0000000c0de5';
+export const isProjects = (item) => item?.id === '00000000-0000-0000-0000-0000000c0de5' || !!item?.holds_projects;
 // The fixed folder that everyone reads and only editors and admins change, see db/spaces.py
 export const isShared = (item) => item?.id === '00000000-0000-0000-0000-000000005a4e';
 const isHome = (item) => !!item.owner_id && !item.parent_id; // a My Space
@@ -40,6 +40,10 @@ let role = 'member';
 export const setRole = (value) => {
   role = value;
 };
+// Whether the user may change what is at this place: their own, or any as an editor
+export const mayChange = (path) => role !== 'member' || !isShared(path[0]);
+export const SHARED_ID = '00000000-0000-0000-0000-000000005a4e';
+export const mayShare = () => role !== 'member';
 // Where no folders can be made and nothing uploaded: the top, the folder of projects and,
 // for a member, all of Shared Space. The server refuses these too.
 export const isLocked = (path) =>

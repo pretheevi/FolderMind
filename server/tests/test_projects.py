@@ -35,6 +35,7 @@ class ProjectTest(DatabaseTest):
         main.app.dependency_overrides[get_db] = lambda: self.cur
         self.addCleanup(main.app.dependency_overrides.clear)
         self.use(patch.object(watcher, "check_now"))
+        self.use(patch("settings.LOCAL_PROJECTS", True))  # how these tests add one
         self.client = TestClient(main.app)
         self.sent = []  # every text that was embedded
         self.embed = self.use(patch.object(rag, "embed_texts", side_effect=self._embed_chunks))

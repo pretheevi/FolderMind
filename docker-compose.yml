@@ -1,0 +1,57 @@
+# FolderMind on one server: docker compose up -d. See DEPLOY.md.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: foldermind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d foldermind"]
+      interval: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/foldermind
+      OLLAMA_URL: http://ollama:11434
+      FOLDERMIND_HOSTS: ${DOMAIN:?set it in .env}
+      FOLDERMIND_SETUP_KEY: ${SETUP_KEY:?set it in .env}
+    volumes:
+      - storage:/app/server/storage
+      - projects:/app/projects
+      - models:/app/models
+
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  db:
+  ollama:
+  storage:
+  projects:
+  models:
+  caddy:

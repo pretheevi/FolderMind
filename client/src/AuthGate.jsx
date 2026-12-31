@@ -50,7 +50,7 @@ export default function AuthGate() {
   if (!status) return <Message error={!!error}>{error ? `FolderMind cannot reach its server. ${error}` : 'Loading…'}</Message>;
   const { setup, user } = status;
   if (user) setRole(user.role);
-  if (!user) return <LoginScreen key="out" screen={setup ? 'setup' : 'login'} onDone={signedIn} />;
+  if (!user) return <LoginScreen key="out" screen={setup ? 'setup' : 'login'} needsKey={status.needs_key} onDone={signedIn} />;
   if (user.must_change_password) return <LoginScreen key="password" screen="password" onDone={signedIn} onLogOut={logOut} />;
   return <App key={user.id} user={user} onLogOut={logOut} />;
 }

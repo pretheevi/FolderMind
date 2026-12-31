@@ -284,7 +284,7 @@ def move_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     destination = target(db, body.target_folder_id)
     change_folder(db, destination)
     refuse_if_in_bin(db, destination)
-    refuse_projects_folder(destination)
+    refuse_projects_folder(destination, db)
     with changing_files(db) as changes:
         file = get_live_file(file_id, db)
         change_file(db, file)
@@ -300,7 +300,7 @@ def copy_file(file_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     destination = target(db, body.target_folder_id)
     change_folder(db, destination)
     refuse_if_in_bin(db, destination)
-    refuse_projects_folder(destination)
+    refuse_projects_folder(destination, db)
     if Projects(db).holds(destination):
         with changing_files(db) as changes:
             return project_files.copy(db, changes, get_live_file(file_id, db), destination)

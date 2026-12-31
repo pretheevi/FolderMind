@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { fileUrl, folderZipUrl, inProject, isImage, isLocked, isMovable, isProject, isProjects, isVideo, nameOf, takes } from './api';
+import { fileUrl, folderZipUrl, inProject, isImage, isLocked, isMovable, isProject, isProjects, isShared, isVideo, mayChange, mayShare, nameOf, takes } from './api';
 import { MenuButton } from './ui';
 
 // What a right-click offers. `on` holds the actions that depend on the window:
@@ -14,8 +14,8 @@ export default function ItemMenu({ menu, files, on, path = [] }) {
   const { clipboard, setClipboard } = files;
   const fromProject = !!menu.item?.project_id;
   const place = menu.type === 'folder' ? [...menu.path, menu.item] : path;
-  // only an admin may add, check or remove a project
-  const add = files.isAdmin && <MenuButton icon="project" onClick={files.addProject}>Add a project</MenuButton>;
+  const whole = menu.item ? [...(menu.path ?? path), menu.item] : path; // where it was asked
+  const add = (at) => mayChange(at) && <MenuButton icon="project" onClick={() => files.addProject(at)}>Add a project</MenuButton>;
   const paste = clipboard && takes(place, clipboard) && (
     <MenuButton icon="paste" onClick={on.paste}>Paste "{nameOf(clipboard.item)}"</MenuButton>
   );
@@ -32,7 +32,7 @@ export default function ItemMenu({ menu, files, on, path = [] }) {
               <MenuButton icon="folderUp" onClick={on.uploadFolder}>Upload folder</MenuButton>
             </>
           )}
-          {!inProject(path) && add}
+          {!inProject(path) && add(path)}
           {paste}
         </>
       ) : (
@@ -62,12 +62,15 @@ export default function ItemMenu({ menu, files, on, path = [] }) {
           </MenuButton>
           {isProject(menu.item) && (
             <>
-              {files.isAdmin && <MenuButton icon="refresh" onClick={() => files.refreshProject(menu.item)}>Check for changes</MenuButton>}
+              <MenuButton icon="refresh" onClick={() => files.refreshProject(menu.item)}>Check for changes</MenuButton>
+              {mayShare() && !isShared(whole[0]) && (
+                <MenuButton icon="upload" onClick={() => files.shareProject(menu.item)}>Move to Shared Space</MenuButton>
+              )}
               <MenuButton icon="rename" onClick={() => files.rename(menu)}>Rename</MenuButton>
-              {files.isAdmin && <MenuButton icon="empty" danger onClick={() => files.removeProject(menu.item)}>Remove project</MenuButton>}
+              {mayChange(whole) && <MenuButton icon="empty" danger onClick={() => files.removeProject(menu.item)}>Remove project</MenuButton>}
             </>
           )}
-          {isProjects(menu.item) && add}
+          {isProjects(menu.item) && add(whole)}
           {isMovable(menu) && (
             <>
               <MenuButton icon="cut" onClick={() => setClipboard({ ...menu, action: 'cut' })}>Cut</MenuButton>

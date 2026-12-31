@@ -39,12 +39,13 @@ class Projects:
         return self.db.execute(
             PROJECT_SQL.format(where="WHERE p.folder_id = %s"), (project_id,)).fetchone()
 
-    def add(self, name: str, root: str) -> UUID:
-        free = Bin(self.db).free_name("folder", name, PROJECTS_ID)
+    def add(self, name: str, root: str, parent_id: UUID = PROJECTS_ID, uploaded: bool = False) -> UUID:
+        free = Bin(self.db).free_name("folder", name, parent_id)
         project_id = self.db.execute(
             "INSERT INTO folders (name, parent_id) VALUES (%s, %s) RETURNING id;",
-            (free, PROJECTS_ID)).fetchone()["id"]
-        self.db.execute("INSERT INTO projects (folder_id, root) VALUES (%s, %s);", (project_id, root))
+            (free, parent_id)).fetchone()["id"]
+        self.db.execute("INSERT INTO projects (folder_id, root, uploaded) VALUES (%s, %s, %s);",
+                        (project_id, root, uploaded))
         self.db.execute("UPDATE folders SET project_id = id WHERE id = %s;", (project_id,))
         return project_id
 
@@ -72,7 +73,8 @@ class Projects:
             (project_id,)).fetchone() is not None
 
     def holds(self, folder_id: UUID | None) -> bool:
-        """Whether this folder is a project, inside one, or the folder of all projects."""
+        """Whether this folder is a project, inside one, or a folder for projects."""
         return self.db.execute(
-            "SELECT 1 FROM folders WHERE id = %s AND (project_id IS NOT NULL OR id = %s);", (folder_id, PROJECTS_ID)
+            "SELECT 1 FROM folders WHERE id = %s AND (project_id IS NOT NULL OR id = %s OR holds_projects);",
+            (folder_id, PROJECTS_ID)
         ).fetchone() is not None

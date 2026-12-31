@@ -215,6 +215,9 @@ STATEMENTS = [
     # whose My Space a folder is, and a binned item was in, see db/spaces.py
     "ALTER TABLE folders ADD COLUMN IF NOT EXISTS owner_id uuid",
     "ALTER TABLE bin_items ADD COLUMN IF NOT EXISTS owner_id uuid",
+    # a fixed folder for a user's own projects; uploaded ones are removed with their files
+    "ALTER TABLE folders ADD COLUMN IF NOT EXISTS holds_projects boolean NOT NULL DEFAULT false",
+    "ALTER TABLE projects ADD COLUMN IF NOT EXISTS uploaded boolean NOT NULL DEFAULT false",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_folders_home ON folders (owner_id) WHERE parent_id IS NULL",
     # accounts, see routes/auth.py; only hashes of passwords and tokens are saved
     """

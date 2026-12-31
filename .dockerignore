@@ -1,0 +1,11 @@
+# only the code goes into the image: no secrets, files or what tools make again
+*
+!client
+!server
+client/node_modules
+client/dist
+server/venv
+server/.env
+server/storage
+server/temporary
+**/__pycache__

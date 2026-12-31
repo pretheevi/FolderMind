@@ -10,6 +10,7 @@ from contextvars import ContextVar
 from uuid import UUID
 
 from db.bin import BIN_ID
+from db.projects import PROJECTS_ID
 
 SHARED_ID = UUID("00000000-0000-0000-0000-000000005a4e")
 SHARED_NAME = "Shared Space"
@@ -84,6 +85,17 @@ def may_change(owner: UUID | None) -> bool:
         return owner == viewer_id()
     user = viewer.get()
     return bool(user) and user["role"] in CHANGES_SHARED
+
+
+def projects_of(db, user_id: UUID | None) -> UUID:
+    """The fixed folder for projects: the shared one, or the one in a user's My Space."""
+    if not user_id:
+        return PROJECTS_ID
+    parent = home(db, user_id)
+    found = db.execute("SELECT id FROM folders WHERE parent_id = %s AND holds_projects;", (parent,)).fetchone()
+    return (found or db.execute(
+        "INSERT INTO folders (name, parent_id, holds_projects) VALUES ('Projects', %s, true) RETURNING id;",
+        (parent,)).fetchone())["id"]
 
 
 def exist(db) -> bool:

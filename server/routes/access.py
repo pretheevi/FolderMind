@@ -10,12 +10,13 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 
+import settings
 from db.database import DB, get_db
 from db.spaces import viewer
 
 COOKIE = "foldermind_session"
 SESSION_DAYS = 7
-APP_ORIGINS = {"http://localhost:5174"}  # the app in client/
+APP_ORIGINS = {"http://localhost:5174"} if not settings.PUBLIC else set()  # the app in client/, in development
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
 
 

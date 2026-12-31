@@ -59,13 +59,14 @@ cannot be renamed, moved or deleted. On disk they are in `projects/`, next to `s
 When a file in a project changes, by an editor, Git or an AI assistant, the app and search
 follow in a few seconds.
 
-- **Adding a project copies it** into `projects/`, with its Git history. The original stays as it
-  was, so work in the copy from then on. `node_modules` and Python environments are not
-  copied; install them again. A folder that is in `projects/` already, such as one you cloned
-  there, is used as it is. A project that an older version opened
-  elsewhere stays there until you add it again by its path, and nothing is read again then.
-- **Each project has its own version control.** FolderMind's own Git ignores `projects/`.
-
+- **Upload a folder** with **Add a project**. From Shared Space it goes into the shared
+  Projects folder, which needs an editor or admin; from anywhere else into **Projects** in
+  your own My Space, which only you see. `.git`, `node_modules`, environments, build
+  folders and secret files are not kept. One project takes up to 1 GB, 100 MB a file.
+- **Share a project of your own** with **Move to Shared Space** in its menu, as an editor
+  or admin. Nothing is read again.
+- **The copy is on the server**, in `projects/`. Changing your own folder afterwards
+  changes nothing; upload it again.
 - **Only changed text is embedded.** A file is read again when its size or time
   changed, and indexed again when its contents changed. Code is split at its functions
   and classes, and a chunk whose text is the same keeps its embedding. Changing one
@@ -82,7 +83,7 @@ follow in a few seconds.
   files of a project, and that happens to the real files. A deleted one waits in the Bin and
   can be restored to its place. Nothing is ever replaced: a second file with the same name is
   refused or gets another name. Files cannot be edited or renamed here, and folders of a
-  project cannot be changed. Removing a project from FolderMind leaves its folder on disk.
+  project cannot be changed. Removing an uploaded project deletes its files from the server.
 - **Left out:** `.git`, `node_modules`, Python environments, everything in `.gitignore`,
   and files that usually hold secrets, such as `.env`, `*.pem` and `*.key`. A password
   written in ordinary code is not left out.
@@ -336,11 +337,13 @@ The MCP server reads the database itself. It sees only Shared Space, unless
 | Method and path | Does |
 |---|---|
 | `GET /projects` | All projects, their state, how much the last update embedded and how many pictures, recordings and such are still to be read (`media_waiting`) |
-| `POST /projects` | Add a folder, which is copied into `projects/`: `{"path": "C:/code/my-app"}` |
+| `POST /projects/uploads` | Start an upload: `{"name": "my-app", "shared": false}` |
+| `PUT /projects/uploads/{id}/files?path=src/app.py` | Send one file, as the request body |
+| `POST /projects/uploads/{id}/finish`, `DELETE /projects/uploads/{id}` | Make the project, or give up |
 | `POST /projects/{id}/refresh` | Look for changes now |
-| `DELETE /projects/{id}` | Remove it from FolderMind; the folder on disk stays |
+| `DELETE /projects/{id}` | Remove it; an uploaded one with its files |
 
-Projects are at `/Projects/<name>`. Files in them can be moved, copied and deleted with the
+Projects are at `/Shared Space/Projects/<name>` or `/My Space/Projects/<name>`. Files in them can be moved, copied and deleted with the
 endpoints for files, which change the real files. Renaming a file, uploading, and any change to
 a folder inside a project give a 409. A search result from a project has the real path in
 `disk_path`, so an assistant can edit that file.
@@ -529,9 +532,7 @@ searches, so you ask a question again after a refresh. Closing an app forgets it
 
 - **Files and folders:** upload (files or folders), download (a folder as a zip), new
   folder, rename, cut, copy, paste, delete and copy path, in both apps. The folder tree also has a name filter.
-- **Projects:** the "Add a project" button copies a project into the fixed Projects folder by
-  its path. Its files can be cut, copied, pasted, dragged and deleted. The status
-  line shows whether it is up to date, and an open file follows its changes on disk.
+- **Projects:** "Add a project" uploads a folder, see [Project folders](#project-folders).
 - **Dragging:** drag a file or folder onto a folder to move it, or onto the Bin. Hold it
   over a taskbar button to bring that window up. Drop files or folders from your
   computer onto a folder to upload them.
@@ -600,6 +601,9 @@ For example, "How is a locked account reopened?" might become:
 The paths in `manifest.json` are specific to one machine; change them to yours.
 
 ## Run
+
+These steps run it on your own computer. For a server that others reach, see
+[DEPLOY.md](DEPLOY.md).
 
 You need:
 

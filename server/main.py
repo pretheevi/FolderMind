@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import threading
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -6,6 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.staticfiles import StaticFiles
+import settings
 from db import spaces
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
@@ -13,7 +16,7 @@ from db.migrate import migrate
 from project import media, watcher
 from search import map_builder
 from search.reranker import reranker
-from routes import auth, bin, files, folders, preview, projects, search, test_runs, file_map
+from routes import auth, bin, files, folders, preview, projects, search, test_runs, file_map, uploads
 from routes.access import as_viewer
 
 @asynccontextmanager
@@ -30,14 +33,29 @@ async def lifespan(app: FastAPI):
     map_builder.stop()
 
 
+WEB = Path(__file__).resolve().parents[1] / "client" / "dist"  # the built app, see the Dockerfile
+
+
 class InitializeServerAndDatabase:
     def __init__(self):
         os.makedirs("storage", exist_ok=True)
         os.makedirs("temporary", exist_ok=True)
-        self.app = FastAPI(title="FolderMind API", version="1.0.0", lifespan=lifespan)
+        # the list of endpoints is not shown to the world
+        self.app = FastAPI(title="FolderMind API", version="1.0.0", lifespan=lifespan,
+                           **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.PUBLIC else {}))
         self.api = APIRouter(prefix="/api")
 
     def register_middleware(self):
+        @self.app.middleware("http")
+        async def safe_headers(request, call_next):
+            response = await call_next(request)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            if settings.PUBLIC:
+                response.headers["Strict-Transport-Security"] = "max-age=31536000"
+            return response
+
         # Allow React frontend to access the API
         self.app.add_middleware(
             CORSMiddleware,
@@ -50,7 +68,7 @@ class InitializeServerAndDatabase:
         # The server can read folders on this computer, so a website must not reach it
         # by pointing its own name at this address
         self.app.add_middleware(
-            TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+            TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", *settings.HOSTS])
 
     def register_routes(self):
         # logging in, the only part that is open to anyone
@@ -78,6 +96,7 @@ class InitializeServerAndDatabase:
         private.include_router(prefix="/bin", router=bin.router)
 
         # 5. Project folders on this computer
+        private.include_router(prefix="/projects/uploads", router=uploads.router)
         private.include_router(prefix="/projects", router=projects.router)
 
         # 6. Running test cases from Excel files
@@ -91,6 +110,8 @@ class InitializeServerAndDatabase:
         self.api.include_router(private)
 
         self.app.include_router(self.api)
+        if settings.PUBLIC and WEB.is_dir():  # after the API, which keeps /api; in development Vite serves it
+            self.app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
 
 
 server = InitializeServerAndDatabase()

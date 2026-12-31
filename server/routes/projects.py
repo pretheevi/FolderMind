@@ -6,13 +6,16 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import settings
+from db import spaces
 from db.database import DB, get_db
 from db.projects import PROJECTS_ID, Projects
-from project import media, watcher
+from project import disk, media, watcher
 from project.disk import CHANGING, PROJECTS_DIR, list_files
 from project.files import Changes, Refused, bring_in, remove_copy
 
 from routes.access import admin_only
+from routes.spaces import change_folder
 
 router = APIRouter()
 
@@ -22,14 +25,15 @@ class ProjectCreate(BaseModel):
 
 
 def refuse_if_in_project(db: DB, folder_id: UUID | None) -> None:
-    refuse_projects_folder(folder_id)
+    refuse_projects_folder(folder_id, db)
     if Projects(db).holds(folder_id):
         raise HTTPException(
             status_code=409, detail="This belongs to a project. Change it in the project's own folder.")
 
 
-def refuse_projects_folder(folder_id: UUID | None) -> None:
-    if folder_id == PROJECTS_ID:
+def refuse_projects_folder(folder_id: UUID | None, db: DB | None = None) -> None:
+    if folder_id == PROJECTS_ID or (db and folder_id and db.execute(
+            "SELECT 1 FROM folders WHERE id = %s AND holds_projects;", (folder_id,)).fetchone()):
         raise HTTPException(
             status_code=409, detail="The Projects folder is fixed and holds only projects. Use \"Add a project\".")
 
@@ -63,12 +67,17 @@ def refuse_overlap(projects: Projects, root: Path, except_id: UUID | None = None
 @router.get("")
 def list_projects(db: DB = Depends(get_db)):
     return [{**project, "media_problem": media.problem if project["media_waiting"] else ""}
-            for project in Projects(db).all()]
+            for project in Projects(db).all() if spaces.may_see(spaces.owner_of_folder(db, project["id"]))]
+
+
+def require_local_projects() -> None:
+    if not settings.LOCAL_PROJECTS:
+        raise HTTPException(status_code=404, detail="Upload the folder instead, see /projects/uploads.")
 
 
 # A folder from elsewhere is copied into projects/, and the original is not touched. If an
 # older version opened it where it is, that project goes on with the copy.
-@router.post("", status_code=201, dependencies=[Depends(admin_only)])
+@router.post("", status_code=201, dependencies=[Depends(require_local_projects), Depends(admin_only)])
 def add_project(body: ProjectCreate, db: DB = Depends(get_db)):
     path = Path(body.path.strip().strip('"'))
     if not path.is_absolute() or not path.is_dir():
@@ -105,23 +114,30 @@ def add_project(body: ProjectCreate, db: DB = Depends(get_db)):
     return project
 
 
-@router.post("/{project_id}/refresh", dependencies=[Depends(admin_only)])
+@router.post("/{project_id}/refresh")
 def refresh_project(project_id: UUID, db: DB = Depends(get_db)):
     project = Projects(db).get(project_id)
-    if not project:
+    if not project or not spaces.may_see(spaces.owner_of_folder(db, project_id)):
         raise HTTPException(status_code=404, detail="Project not found")
     watcher.check_now()
     media.wake()
     return project
 
 
-# Only FolderMind's list and chunks go; the folder on disk is not touched
-@router.delete("/{project_id}", dependencies=[Depends(admin_only)])
+# A project that was uploaded goes with its files. One added by its path keeps its folder.
+@router.delete("/{project_id}")
 def forget_project(project_id: UUID, db: DB = Depends(get_db)):
-    cut_outs = Projects(db).cut_outs(project_id)
-    if not Projects(db).forget(project_id):
+    project = db.execute("SELECT root, uploaded FROM projects WHERE folder_id = %s;", (project_id,)).fetchone()
+    if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    change_folder(db, project_id)
+    cut_outs = Projects(db).cut_outs(project_id)
+    Projects(db).forget(project_id)
     db.connection.commit()
     media.remove_from_disk(cut_outs)
+    root = Path(project["root"])
+    if project["uploaded"] and root.parent == disk.PROJECTS_DIR:
+        with CHANGING:
+            remove_copy(root)
     watcher.check_now()
     return {"status": "removed", "id": project_id}

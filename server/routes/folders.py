@@ -9,9 +9,11 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
 
+from db import spaces
 from db.bin import Bin
 from db.database import DB, get_db
 from db.file_folder_query import FileFolderHandler
+from db.projects import PROJECTS_ID, Projects
 from db.projects import Projects
 from routes.bin import refuse_if_in_bin
 from routes.projects import refuse_if_in_project
@@ -68,10 +70,28 @@ def write_zip(target, top: str, contents: list) -> None:
                     status_code=409, detail=f"Could not read {item['parts'][-1]!r}.") from error
 
 
+def share_project(db: DB, project_id: UUID, destination: UUID | None):
+    """From the user's own Projects into the shared one. Its files stay where they are on
+    disk, so nothing is read again. Needs the right to change Shared Space."""
+    if destination not in (spaces.SHARED_ID, PROJECTS_ID):
+        raise HTTPException(status_code=409, detail="A project can only be moved into Shared Space.")
+    handler = FileFolderHandler(db)
+    project = handler.get_folder(project_id)
+    if project["parent_id"] == PROJECTS_ID:
+        return project
+    name = Bin(db).free_name("folder", project["name"], PROJECTS_ID)
+    handler.rename_folder(project_id, name)
+    row = handler.move_folder(project_id, PROJECTS_ID)
+    db.execute("UPDATE projects SET revision = revision + 1 WHERE folder_id = %s;", (project_id,))
+    db.execute("UPDATE file_map SET made_of = '';")  # its files are placed with the shared ones now
+    return row
+
+
 router = APIRouter()
 
 # 1. Create a new folder
 @router.post("/")
+@router.post("", include_in_schema=False)  # no redirect happens beside the web app
 def create_folder(folder: FolderCreate, db: DB = Depends(get_db)):
     parent_id = target(db, folder.parent_id)
     change_folder(db, parent_id)
@@ -118,6 +138,8 @@ def move_folder(folder_id: UUID, body: MoveRequest, db: DB = Depends(get_db)):
     change_folder(db, destination)
     refuse_if_in_bin(db, folder_id)
     refuse_if_in_bin(db, destination)
+    if Projects(db).get(folder_id):  # a whole project can only be shared
+        return share_project(db, folder_id, destination)
     refuse_if_in_project(db, folder_id)
     refuse_if_in_project(db, destination)
     row = FileFolderHandler(db).move_folder(folder_id, destination)

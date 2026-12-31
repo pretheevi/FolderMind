@@ -1,4 +1,5 @@
 """Logging in and out, passwords, API tokens, and the accounts an admin manages."""
+import hmac
 import secrets
 import time
 from typing import Literal, Optional
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from psycopg.errors import UniqueViolation
 
+import settings
 from db import spaces
 from db.database import DB, get_db
 from routes.access import (COOKIE, SESSION_DAYS, admin_in_the_app, check_password, hash_password, in_the_app,
@@ -29,6 +31,7 @@ Database = Depends(get_db, scope="function")
 class NewAccount(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9._-]{2,40}$")
     password: str = Password
+    setup_key: str = Field("", max_length=200)  # for the first account of a public server
 
 
 class NewUser(NewAccount):
@@ -82,7 +85,8 @@ def start_session(db: DB, response: Response, user_id: UUID) -> None:
     db.execute("DELETE FROM sessions WHERE expires_at <= now();")
     db.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + %s * interval '1 day');",
                (token_hash(token), user_id, SESSION_DAYS))
-    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict", path="/")
+    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict", path="/",
+                        secure=settings.PUBLIC)  # a public server is reached by HTTPS
 
 
 def nobody_yet(db: DB) -> bool:
@@ -96,12 +100,15 @@ def status(request: Request, db: DB = Database):
         user = public(db, signed_in(request, db)["id"])
     except HTTPException:
         user = None
-    return {"setup": nobody_yet(db), "user": user}
+    return {"setup": nobody_yet(db), "user": user, "needs_key": bool(settings.SETUP_KEY or settings.PUBLIC)}
 
 
 @router.post("/setup", status_code=201)
 def setup(body: NewAccount, response: Response, db: DB = Database):
     """The first account, which is an admin. Only while there are no users."""
+    if (settings.SETUP_KEY or settings.PUBLIC) and not (
+            settings.SETUP_KEY and hmac.compare_digest(body.setup_key.encode(), settings.SETUP_KEY.encode())):
+        raise HTTPException(status_code=403, detail="Wrong setup key. It is FOLDERMIND_SETUP_KEY on the server.")
     db.execute("SELECT pg_advisory_xact_lock(hashtext('foldermind first user'));")
     if not nobody_yet(db):
         raise HTTPException(status_code=409, detail="FolderMind already has an account. Log in.")
@@ -111,15 +118,19 @@ def setup(body: NewAccount, response: Response, db: DB = Database):
 
 
 @router.post("/login")
-def login(body: Login, response: Response, db: DB = Database):
+def login(body: Login, request: Request, response: Response, db: DB = Database):
     name = body.username.strip().lower()
-    recent = [at for at in _failed.get(name, []) if at > time.monotonic() - WAIT]
-    if len(recent) >= TRIES:
+    address = f"from {request.client.host if request.client else ''}"  # no user name has a space
+    since = time.monotonic() - WAIT
+    recent = [at for at in _failed.get(name, []) if at > since]
+    there = [at for at in _failed.get(address, []) if at > since]
+    if len(recent) >= TRIES or len(there) >= TRIES * 5:
         raise HTTPException(status_code=429, detail="Too many wrong passwords. Wait five minutes.")
     user = db.execute("SELECT id, password_hash, active FROM users WHERE username = %s;", (name,)).fetchone()
     right = check_password(body.password, user["password_hash"] if user else _NOBODY)
     if not (user and right and user["active"]):
         _failed[name] = [*recent, time.monotonic()]
+        _failed[address] = [*there, time.monotonic()]
         raise HTTPException(status_code=401, detail="Wrong user name or password")
     _failed.pop(name, None)
     start_session(db, response, user["id"])

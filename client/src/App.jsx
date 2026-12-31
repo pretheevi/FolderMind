@@ -48,7 +48,7 @@ export default function App({ user, onLogOut }) {
     setTestSheet(`${file.id}#${shownSheet(file.id) ?? ''}`); // the sheet seen in the preview
     show('tests');
   };
-  const files = { ...useFiles(tabs.onChange), isAdmin: user.role === 'admin', playVideo, runTests, wallpaper, setWallpaper };
+  const files = { ...useFiles(tabs.onChange), playVideo, runTests, wallpaper, setWallpaper };
 
   const withIcon = (app) => (app.id === 'bin' && files.binned.items.length ? { ...app, icon: 'binFull' } : app);
   const visible = windows.filter((w) => !w.minimized);

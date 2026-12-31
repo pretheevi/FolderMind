@@ -5,7 +5,7 @@ import main
 from db.database import get_db
 from routes import auth
 from routes.access import current_user
-from tests.support import DatabaseTest
+from tests.support import DatabaseTest, patch
 
 PASSWORD = "correct horse"  # a made-up one
 
@@ -55,7 +55,7 @@ class Auth(DatabaseTest):
         self.assertGreater(checked, 40)
 
     def test_the_first_account_is_an_admin_and_there_is_only_one_setup(self):
-        self.assertEqual(self.client().get("/api/auth/status").json(), {"setup": True, "user": None})
+        self.assertEqual(self.client().get("/api/auth/status").json(), {"setup": True, "user": None, "needs_key": False})
         admin = self.admin()
         status = admin.get("/api/auth/status").json()
         self.assertEqual((status["setup"], status["user"]["username"], status["user"]["role"]), (False, "boss", "admin"))
@@ -90,7 +90,8 @@ class Auth(DatabaseTest):
         admin = self.admin()
         editor, _ = self.member(admin, role="editor")
         self.assertEqual(editor.get("/api/auth/users").status_code, 403)
-        self.assertEqual(editor.post("/api/projects", json={"path": "C:/x"}).status_code, 403)
+        with patch("settings.LOCAL_PROJECTS", True):
+            self.assertEqual(editor.post("/api/projects", json={"path": "C:/x"}).status_code, 403)
         me = admin.get("/api/auth/status").json()["user"]["id"]
         self.assertEqual(admin.patch(f"/api/auth/users/{me}", json={"role": "member"}).status_code, 400)
 

@@ -14,7 +14,9 @@ PASSWORD = "correct horse"  # a made-up one
 NOWHERE = "00000000-0000-0000-0000-000000000000"
 
 
-class Spaces(DatabaseTest):
+class SpacesTest(DatabaseTest):
+    """An admin, two members and a private file of Ann's, without any tests of its own."""
+
     def setUp(self):
         super().setUp()
         for target in (row_count, row_query, mcp_server, map_builder.rag):
@@ -53,6 +55,7 @@ class Spaces(DatabaseTest):
         self.assertEqual(reply.status_code, 200, reply.text)
         return {c["file_name"] for c in reply.json()["chunks"]}
 
+class Spaces(SpacesTest):
     def test_what_was_there_is_shared_and_each_user_has_their_own_space(self):
         top = [f["name"] for f in self.ann.get("/api/items").json()["folders"]]
         self.assertEqual(top, ["Shared Space", "My Space"])

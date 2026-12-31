@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, describeProject, itemsPath, nameOf } from './api';
+import { api, describeProject, itemsPath, nameOf, isShared, SHARED_ID } from './api';
 
 const ROOT = 'root';
 const keyOf = (folderId) => folderId ?? ROOT;
@@ -22,6 +22,9 @@ export function livePath(listings, path) {
 // window uses the same ones, so a change in one shows in all. `onChange` tells the
 // tabs that an item was updated, moved or deleted. A `target` is a list of folders,
 // from the root to the one that receives something.
+// not worth sending: the server does not keep them
+const NOT_SENT = ['.git', 'node_modules', 'venv', '.venv', '__pycache__', 'dist', 'build', 'target'];
+
 export function useFiles(onChange) {
   const [listings, setListings] = useState({}); // folder id (or root) -> { folders, files, error }
   const [binned, setBinned] = useState({ items: [], error: '' });
@@ -228,24 +231,50 @@ export function useFiles(onChange) {
     deleteForGood(`/bin/${item.id}`, `Delete "${item.name}"${item.type === 'folder' ? ' and everything in it' : ''} permanently?`);
   const emptyBin = () => deleteForGood('/bin', `Permanently delete everything in the Bin (${binned.items.length})?`);
 
-  const addProject = async () => {
-    const path = window.prompt(
-      "Full path of a project folder on this computer:\n(it is copied into FolderMind's projects folder, with its Git history)",
-    )?.trim();
-    if (!path) return;
-    setProgress('Copying the project…');
+  // The folder's files are sent one by one, then the server makes a project of them
+  const sendProject = async (chosen, shared) => {
+    const all = [...chosen].map((file) => ({ file, parts: file.webkitRelativePath.split('/') }));
+    const name = all[0].parts[0];
+    const files = all.filter(({ parts }) => !parts.some((part) => NOT_SENT.includes(part)));
+    setProgress(`Uploading ${name}…`);
     await run(async () => {
+      let upload;
       try {
-        const { name, root } = await api('/projects', { method: 'POST', body: { path } });
-        setDone(`Added the project "${name}", in ${root}`);
+        upload = (await api('/projects/uploads', { method: 'POST', body: { name, shared } })).id;
+        for (const [at, { file, parts }] of files.entries()) {
+          setProgress(`Uploading ${name}: ${at + 1} of ${files.length} files…`);
+          const path = encodeURIComponent(parts.slice(1).join('/'));
+          await api(`/projects/uploads/${upload}/files?path=${path}`, { method: 'PUT', body: file });
+        }
+        await api(`/projects/uploads/${upload}/finish`, { method: 'POST' });
+        upload = undefined;
+        setDone(`Added the project "${name}" to ${shared ? 'Shared Space' : 'My Space'}`);
       } finally {
         setProgress('');
+        if (upload) api(`/projects/uploads/${upload}`, { method: 'DELETE' }).catch(() => {});
       }
+    });
+  };
+  // `path` is the place it was asked from: in Shared Space it is for everyone
+  const addProject = (path) => {
+    const shared = Array.isArray(path) && isShared(path[0]);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.webkitdirectory = true;
+    input.onchange = () => input.files.length && sendProject(input.files, shared);
+    input.click();
+  };
+  const shareProject = (item) => {
+    if (!window.confirm(`Move the project "${item.name}" into Shared Space?\nEveryone will see it.`)) return;
+    run(async () => {
+      await api(`/folders/${item.id}/move`, { method: 'PATCH', body: { target_folder_id: SHARED_ID } });
+      onChange({ type: 'delete', id: item.id }); // it is at another place now
+      setDone(`Moved the project "${item.name}" into Shared Space`);
     });
   };
   const refreshProject = (item) => run(() => api(`/projects/${item.id}/refresh`, { method: 'POST' }));
   const removeProject = (item) => {
-    if (!window.confirm(`Remove the project "${item.name}" from FolderMind?\nIts folder on your computer is not touched.`)) return;
+    if (!window.confirm(`Remove the project "${item.name}" from FolderMind?\nThe files that were uploaded are deleted from the server.`)) return;
     run(async () => {
       await api(`/projects/${item.id}`, { method: 'DELETE' });
       onChange({ type: 'delete', id: item.id });
@@ -259,7 +288,7 @@ export function useFiles(onChange) {
   };
 
   return {
-    addProject, refreshProject, removeProject, projectState,
+    addProject, shareProject, refreshProject, removeProject, projectState,
     listings, binned, clipboard, setClipboard, progress, done, load, reload, watch,
     createFolder, upload, rename, remove, move, paste, copyPath, restore, deleteBinned, emptyBin,
   };

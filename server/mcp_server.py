@@ -4,7 +4,7 @@ from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
 from db.projects import Projects
-from db.spaces import viewer
+from db.spaces import may_see, owner_of_folder, viewer
 from routes.access import token_hash
 from search.rag import file_scope, db_session, find_folder
 from document.read_document import DEFAULT_CHARS, MAX_CHARS, outline, read_text
@@ -221,7 +221,7 @@ def list_projects() -> str:
     recordings, videos and documents with pictures that are still to be read. Search one with
     folder_path="/Shared Space/Projects/<name>", or all with "/Shared Space/Projects". Files are edited in the folder on disk, not here."""
     with db_session() as cur:
-        projects = Projects(cur).all()
+        projects = [p for p in Projects(cur).all() if may_see(owner_of_folder(cur, p["id"]))]
     return json.dumps([
         {name: project[name] for name in ("name", "root", "status", "error", "files", "searchable", "waiting",
                                                "media_waiting")}
