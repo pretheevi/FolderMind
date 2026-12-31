@@ -42,6 +42,7 @@ requests from this address only.
 | `LockedFrame.jsx` | The frame for Word and HTML files: no scripts, nothing from other servers |
 | `XmlPreview.jsx`, `xmlLinks.js` | XML with links to the web and to other files |
 | `passage.js` | Finds a search passage in text, CSV, JSON and XML files |
+| `ask.js` | Asks for a name, as the browser's prompt does not exist in the desktop app |
 | `api.js` | Calls to the server, and its address |
 | `theme.js`, `ThemeMenu.jsx` | The chosen style and colours, and the menu that changes them |
 | `saved.js` | Saves the windows, open files and open folders in the browser, for the next refresh |

@@ -603,7 +603,7 @@ The paths in `manifest.json` are specific to one machine; change them to yours.
 ## Run
 
 These steps run it on your own computer. For a server that others reach, see
-[DEPLOY.md](DEPLOY.md).
+[DEPLOY.md](DEPLOY.md). A Windows app for either is in [desktop/](desktop/README.md).
 
 You need:
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, describeProject, itemsPath, nameOf, isShared, SHARED_ID } from './api';
+import { ask } from './ask';
 
 const ROOT = 'root';
 const keyOf = (folderId) => folderId ?? ROOT;
@@ -126,7 +127,7 @@ export function useFiles(onChange) {
   };
 
   const createFolder = async (target) => {
-    const name = window.prompt('New folder name:')?.trim();
+    const name = (await ask('New folder name:'))?.trim();
     if (!name) return false;
     return run(() => api('/folders/', { method: 'POST', body: { name, parent_id: target.at(-1)?.id ?? null } }));
   };
@@ -169,8 +170,8 @@ export function useFiles(onChange) {
     });
   };
 
-  const rename = ({ type, item }) => {
-    const name = window.prompt(`Rename ${type}:`, nameOf(item))?.trim();
+  const rename = async ({ type, item }) => {
+    const name = (await ask(`Rename ${type}:`, nameOf(item)))?.trim();
     if (name && name !== nameOf(item)) {
       run(() => api(`/${type}s/${item.id}/rename`, { method: 'PATCH', body: { name } }));
     }
